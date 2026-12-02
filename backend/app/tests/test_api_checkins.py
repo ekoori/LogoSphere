@@ -50,7 +50,7 @@ def test_both_check_in_and_the_roster_says_whose_mark(people):
     assert check_in(ben, eid, day, user=str(ada.id))[0] == 403          # only organisers mark others
     status, seen = check_in(ada, eid, day, user=str(ben.id), came=True)
     assert status == 200 and marks(seen)[str(ben.id)] == ('going', 'both'), seen
-    status, seen = check_in(ada, eid, day, user=str(ada.id))            # she came without answering
+    status, seen = check_in(ada, eid, day, user=str(ada.id), came=True)  # she came without answering
     assert status == 200 and marks(seen)[str(ada.id)] == (None, 'organiser'), seen
     assert check_in(ada, eid, day, user=str(cy.id))[0] == 400           # outside the sphere: can't see it
 
