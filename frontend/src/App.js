@@ -39,6 +39,7 @@ import NearbyPage from './pages/NearbyPage';
 import MessagesPage from './pages/MessagesPage';
 import EventsPage from './pages/EventsPage';
 import EventPage from './pages/EventPage';
+import DocumentPage from './pages/DocumentPage';
 import EventEditPage from './pages/EventEditPage';
 import InvitePage from './pages/InvitePage';
 import MapPickerPage from './pages/MapPickerPage';
@@ -125,6 +126,7 @@ function AppContent() {
         <Route path="/messages" element={<ErrorBoundary><ProtectedRoute><MessagesPage/></ProtectedRoute></ErrorBoundary>} />
         <Route path="/events" element={<ErrorBoundary><ProtectedRoute><EventsPage/></ProtectedRoute></ErrorBoundary>} />
         <Route path="/event" element={<ErrorBoundary><ProtectedRoute><EventPage/></ProtectedRoute></ErrorBoundary>} />
+        <Route path="/document" element={<ErrorBoundary><ProtectedRoute><DocumentPage/></ProtectedRoute></ErrorBoundary>} />
         <Route path="/event-edit" element={<ErrorBoundary><ProtectedRoute><EventEditPage/></ProtectedRoute></ErrorBoundary>} />
         <Route path="/nearby" element={<ErrorBoundary><ProtectedRoute><NearbyPage/></ProtectedRoute></ErrorBoundary>} />
         <Route path="/user" element={<ErrorBoundary><ProtectedRoute><UserPage/></ProtectedRoute></ErrorBoundary>} />

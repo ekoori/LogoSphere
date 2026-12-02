@@ -44,6 +44,9 @@ export function mapService(s) {
         kind: s.kind || (s.borrow ? 'lend' : null),
         timeCommitment: s.time_commitment || null,
         requirements: s.requirements || [],
+        documentIds: s.document_ids || [],
+        documents: s.documents || [],                   // single read only: attached, still there
+        attachableDocuments: s.attachable_documents || [],  // single read, for who may change it
         provider: s.provider || 'A member',
         providerId: s.provider_id || null,
         // When posted on behalf of an entity, the human who acted.

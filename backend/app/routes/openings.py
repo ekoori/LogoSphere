@@ -337,6 +337,11 @@ def _enrich_service(s, viewer, include_exchanges=False, ctx=None):
             }
             for a in d['pending_acceptances'] + ([d['my_acceptance']] if d['my_acceptance'] else [])}
         d['documents'] = documents.titles(s.document_ids)
+        if can_manage:      # what its edit form may attach: the documents of its group and its project
+            d['attachable_documents'] = [
+                {**doc, 'group_id': str(g.id), 'group_name': g.name}
+                for g in filter(None, map(groups.find, _its_groups(s.provider_id, s.project_name, s.sphere_id)))
+                for doc in documents.of_group(g.id)]
         d['point'] = places.exact_spot(s.place)
         d['exchanges'] = Service.acceptances(sid, status='confirmed')
         # Previous versions of this opening (each frozen because it had a

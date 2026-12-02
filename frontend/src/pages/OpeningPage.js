@@ -28,6 +28,7 @@ import { kindBadge } from '../utils/kinds';
 import { KindPicker, TimeCommitment, TimeLine } from '../components/KindFields';
 import { RequirementsField, RequirementsList, TickList, TicksShown } from '../components/Requirements';
 import { parseLines, requirementsProblem, sameItems, ticksToSend } from '../utils/requirements';
+import { AttachedDocuments, DocumentPicker } from '../components/GroupDocuments';
 import '../styles/Exchange.css';
 import '../styles/Openings.css';
 import '../styles/EntityPage.css';
@@ -59,6 +60,7 @@ function OpeningPage() {
     const [editKind, setEditKind] = useState('');
     const [editTime, setEditTime] = useState('');
     const [editReqs, setEditReqs] = useState('');
+    const [editDocs, setEditDocs] = useState([]);
     const [ticked, setTicked] = useState([]);           // before accepting, or ticking what was added since
     const [savingEdit, setSavingEdit] = useState(false);
     const [editNote, setEditNote] = useState(null);
@@ -161,6 +163,7 @@ function OpeningPage() {
         setEditKind(service.kind || '');
         setEditTime(service.timeCommitment || '');
         setEditReqs(service.requirements.join('\n'));
+        setEditDocs(service.documentIds);
         setEditNote(null);
         setEditing(true);
     };
@@ -175,6 +178,7 @@ function OpeningPage() {
         const reqsWrong = requirementsProblem(reqs);
         if (reqsWrong) { setEditNote({ ok: false, text: reqsWrong }); return; }
         const reqsChanged = !sameItems(reqs, service.requirements);
+        const docsChanged = !sameItems(editDocs, service.documentIds);
         setSavingEdit(true);
         // Either change may branch a new version (the old one is frozen because
         // an exchange links to it): follow to whichever is current now.
@@ -183,11 +187,12 @@ function OpeningPage() {
             const time = editKind === 'help' ? editTime.trim() : '';
             const kindChanged = (editKind || null) !== (service.kind || null)
                 || (time || null) !== (service.timeCommitment || null);
-            if (title !== service.title || editDesc !== service.description || kindChanged || reqsChanged) {
+            if (title !== service.title || editDesc !== service.description || kindChanged || reqsChanged || docsChanged) {
                 const res = await api.patch(`/api/openings/${openingId}`, {
                     title, description: editDesc,
                     ...(kindChanged ? { kind: editKind || null, time_commitment: time || null } : {}),
                     ...(reqsChanged ? { requirements: reqs } : {}),
+                    ...(docsChanged ? { document_ids: editDocs } : {}),
                 });
                 if (res.data?.versioned && res.data.service?.service_id) currentId = res.data.service.service_id;
             }
@@ -382,6 +387,7 @@ function OpeningPage() {
                                 <KindPicker type={service.type} value={editKind} onChange={setEditKind} name="edit-kind" />
                                 {editKind === 'help' && <TimeCommitment id="edit-time" value={editTime} onChange={setEditTime} />}
                                 <RequirementsField id="edit-reqs" value={editReqs} onChange={setEditReqs} />
+                                <DocumentPicker choices={service.attachableDocuments} value={editDocs} onChange={setEditDocs} />
                                 <p className="xc-edit-hint">
                                     If an exchange has already started from this opening, saving keeps the
                                     current version and creates a new one, so those exchanges stay unchanged.
@@ -400,6 +406,7 @@ function OpeningPage() {
                                 <TimeLine text={service.timeCommitment} />
                                 <p className="xc-about-text">{service.description}</p>
                                 {!canAccept && <RequirementsList items={service.requirements} />}
+                                <AttachedDocuments documents={service.documents} />
                                 <ExactSpot key={openingId} point={service.point} />
                             </>
                         )}

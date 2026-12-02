@@ -100,6 +100,9 @@ def test_openings_of_the_group_attach_them(project):
     seen = ben.get(f'/api/openings/{oid}')[1]
     assert seen['document_ids'] == [doc['id']]
     assert [(d['id'], d['title']) for d in seen['documents']] == [(doc['id'], 'Site safety')]
+    assert 'attachable_documents' not in seen                           # only for who may change it
+    offered = ada.get(f'/api/openings/{oid}')[1]['attachable_documents']
+    assert [(d['id'], d['group_name']) for d in offered] == [(doc['id'], name)]
 
     status, said = ada.post('/api/openings', {'title': 'Docs test elsewhere', 'sphere_id': str(sphere),
                                               'document_ids': [doc['id']]})

@@ -63,3 +63,18 @@ label.vol-tick {
 .vol-tick input[type="checkbox"] { flex: none; width: 18px; height: 18px; min-height: 0; margin: 0.15em 0 0; accent-color: var(--moss); }
 .service-pending-row .vol-ticked { flex-basis: 100%; }
 .service-pending-row.vol-has-ticks { flex-wrap: wrap; }
+
+/* Documents: a group's own pages. */
+.vol-doc { line-height: 1.6; overflow-wrap: anywhere; }
+.vol-doc h2, .vol-doc h3, .vol-doc h4 { margin: 1.1em 0 0.4em; color: var(--ink); }
+.vol-doc p { margin: 0 0 0.8em; }
+.vol-doc ul, .vol-doc ol { margin: 0 0 0.8em; padding-left: 1.4rem; }
+.vol-doc a { color: var(--moss-deep); text-decoration: underline; }
+.vol-doc-new { display: inline-block; margin-top: 0.4rem; color: var(--moss-deep); font-weight: 600; font-size: var(--fs-sm); }
+.vol-doc-meta { color: var(--ink-faint); font-size: var(--fs-sm); margin: 0.2rem 0 1rem; }
+.vol-doc-old { padding: 0.5rem 0.8rem; margin-bottom: 1rem; border-radius: var(--r-md, 8px); background: var(--surface-2); color: var(--ink-soft); font-size: 0.9rem; }
+.vol-doc-form { display: flex; flex-direction: column; gap: 0.75em; }
+.vol-doc-form textarea { width: 100%; min-height: 18rem; resize: vertical; font-family: inherit; }
+.vol-doc-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 1rem; }
+.vol-doc-versions { margin-top: 1.5rem; font-size: var(--fs-sm); color: var(--ink-soft); }
+.vol-doc-versions ul { list-style: none; padding: 0; margin: 0.3rem 0 0; display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; }

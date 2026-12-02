@@ -4524,6 +4524,12 @@ components:
               type: array
               description: "Single opening read only: the attached documents still there"
               items: { $ref: '#/components/schemas/DocumentSummary' }
+            attachable_documents:
+              type: array
+              description: >-
+                Single opening read, for who may manage it: the documents of the group it is posted as and of
+                its project, with `group_name`
+              items: { $ref: '#/components/schemas/DocumentSummary' }
             acceptance_ticks:
               type: object
               description: >-
