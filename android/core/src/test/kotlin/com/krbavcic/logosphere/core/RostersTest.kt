@@ -95,6 +95,27 @@ class RostersTest {
     }
 
     @Test
+    fun checkingInBothWays() = runTest {
+        server.enqueue(MockResponse().setBody(
+            """{"day":"2026-12-12","checkin_open":true,"my_checkin":"self","people":[
+               {"id":"b","name":"Ben","answer":"going","checkin":"both"},{"id":"w","name":"Wren","answer":null,"checkin":"organiser"}]}""",
+        ))
+        val roster = api.checkIn("e", "2026-12-12")
+        val mine = LogoSphereJson.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        assertEquals("true", mine["here"]!!.jsonPrimitive.content)
+        assertTrue(roster.checkinOpen)
+        assertNull(roster.people.last().answer)
+        assertEquals("here: both said", Events.checkinText(roster.people.first().checkin))
+        assertEquals("You said you're here.", Events.myCheckinText(roster.myCheckin))
+
+        server.enqueue(MockResponse().setBody("""{"day":"2026-12-12","people":[]}"""))
+        api.markCame("e", "2026-12-12", "w", came = false)
+        val marked = LogoSphereJson.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        assertEquals("w" to "false", marked["user"]!!.jsonPrimitive.content to marked["came"]!!.jsonPrimitive.content)
+        assertTrue(Events.organiserMarked("both") && !Events.organiserMarked("self") && Events.selfMarked("self"))
+    }
+
+    @Test
     fun aHelpOpeningLinksAnEvent() = runTest {
         val opening = LogoSphereJson.decodeFromString(
             Opening.serializer(),

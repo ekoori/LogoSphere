@@ -145,6 +145,26 @@ object Events {
     /** Going is refused once a date is full, unless that is already the answer. */
     fun isFull(spots: Int?, time: EventTime): Boolean = spots != null && time.spotsLeft == 0 && time.myAnswer != "going"
 
+    /** The roster's words for whose marks say someone came. */
+    fun checkinText(mark: String?): String? = when (mark) {
+        "both" -> "here: both said"
+        "self" -> "here: they said"
+        "organiser" -> "here: organiser said"
+        else -> null
+    }
+
+    /** The viewer's own check-in, said to them. */
+    fun myCheckinText(mark: String?): String? = when (mark) {
+        "both" -> "You're checked in, and an organiser marked you too."
+        "self" -> "You said you're here."
+        "organiser" -> "An organiser marked you here."
+        else -> null
+    }
+
+    fun organiserMarked(mark: String?) = mark == "both" || mark == "organiser"
+
+    fun selfMarked(mark: String?) = mark == "both" || mark == "self"
+
     /** What an opening shows of its event's next date: when, on the reader's clock, and spots left if limited. */
     fun nextText(
         next: EventNext,

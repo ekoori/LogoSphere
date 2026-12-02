@@ -313,6 +313,14 @@ class LogoSphereApi(
     suspend fun removeFromDate(id: String, day: String, userId: String): Roster =
         post("/api/events/$id/remove", buildJsonObject { put("day", day); put("user", userId) })
 
+    /** The viewer's own "I'm here" on a date, or taking it back. */
+    suspend fun checkIn(id: String, day: String, here: Boolean = true): Roster =
+        post("/api/events/$id/checkin", buildJsonObject { put("day", day); put("here", here) })
+
+    /** An organiser marks that someone came (a walk-in too), or takes the mark back. */
+    suspend fun markCame(id: String, day: String, userId: String, came: Boolean = true): Roster =
+        post("/api/events/$id/checkin", buildJsonObject { put("day", day); put("user", userId); put("came", came) })
+
     suspend fun setEventImage(id: String, picture: Upload) {
         multipart<JsonElement>("/api/events/$id/image") { addPicture("image", picture) }
     }

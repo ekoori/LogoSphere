@@ -197,7 +197,7 @@ be tried.
 - [x] V3 Group documents: write, version, read; attach to openings
 - [x] V4 Group checklists; on openings; managers' Ticks tab
 - [x] V5 Event spots; the link between an event and a Help opening; the roster
-- [ ] V6 Check-in both ways
+- [x] V6 Check-in both ways
 - [ ] V7 Reminders: the timer, its query table, the "Event reminders" email topic
 - [ ] V8 Demo project, persona director, How it works, Privacy, Terms ("a tick is not a check")
 - [ ] Each stage seen on the phone and signed in on production

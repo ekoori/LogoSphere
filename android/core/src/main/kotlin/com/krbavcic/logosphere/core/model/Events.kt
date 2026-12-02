@@ -27,6 +27,10 @@ data class EventTime(
     /** Null: no limit. */
     @SerialName("spots_left") val spotsLeft: Int? = null,
     @SerialName("my_answer") val myAnswer: String? = null,
+    /** Single read: whether the date takes check-ins now (two hours before to twelve after). */
+    @SerialName("checkin_open") val checkinOpen: Boolean = false,
+    /** "both", "self", "organiser", or null: whose marks say the viewer came. */
+    @SerialName("my_checkin") val myCheckin: String? = null,
     /** Who is coming: in an event's own page only. */
     val people: List<EventPerson> = emptyList(),
 )
@@ -72,8 +76,11 @@ data class EventOpening(val id: String, val title: String = "", val type: String
 data class RosterPerson(
     val id: String,
     val name: String = "",
-    val answer: String = "",
+    /** Null: checked in without answering. */
+    val answer: String? = null,
     @SerialName("answered_at") val answeredAt: String? = null,
+    /** "both", "self", "organiser", or null: whose marks say they came. */
+    val checkin: String? = null,
 )
 
 /** A date's roster: for the event's organisers and that date's participants. */
@@ -83,6 +90,8 @@ data class Roster(
     val spots: Int? = null,
     @SerialName("spots_left") val spotsLeft: Int? = null,
     @SerialName("can_manage") val canManage: Boolean = false,
+    @SerialName("checkin_open") val checkinOpen: Boolean = false,
+    @SerialName("my_checkin") val myCheckin: String? = null,
     val people: List<RosterPerson> = emptyList(),
 )
 

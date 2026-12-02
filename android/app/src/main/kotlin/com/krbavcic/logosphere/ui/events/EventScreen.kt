@@ -1,6 +1,15 @@
 package com.krbavcic.logosphere.ui.events
 
 import androidx.compose.foundation.clickable
+import kotlinx.coroutines.launch
+import com.krbavcic.logosphere.core.model.SearchItem
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Button
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -109,6 +118,18 @@ class EventViewModel(private val app: AppContainer, private val id: String) : Lo
 
     fun hideRoster(day: String) = _rosters.update { it - day }
 
+    fun checkIn(day: String, here: Boolean) = act {
+        val roster = app.api.checkIn(id, day, here)
+        _rosters.update { if (day in it) it + (day to roster) else it }
+        app.changes.emit(Change.Events)
+    }
+
+    fun markCame(day: String, userId: String, came: Boolean) = act {
+        val roster = app.api.markCame(id, day, userId, came)
+        _rosters.update { it + (day to roster) }
+        app.changes.emit(Change.Events)
+    }
+
     fun takeOff(day: String, userId: String) = act {
         val roster = app.api.removeFromDate(id, day, userId)
         _rosters.update { it + (day to roster) }
@@ -206,6 +227,8 @@ private fun EventContent(event: CommunityEvent, vm: EventViewModel, busy: Boolea
                 roster = rosters[time.day],
                 onRoster = { open -> if (open) vm.showRoster(time.day) else vm.hideRoster(time.day) },
                 onTakeOff = { person -> takeOff = time.day to person },
+                onCheckIn = { here -> vm.checkIn(time.day, here) },
+                onCame = { who, came -> vm.markCame(time.day, who, came) },
                 modifier = inset,
             )
         }
@@ -290,6 +313,8 @@ private fun DateCard(
     roster: Roster?,
     onRoster: (Boolean) -> Unit,
     onTakeOff: (RosterPerson) -> Unit,
+    onCheckIn: (Boolean) -> Unit,
+    onCame: (String, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val navigator = LocalNavigator.current
@@ -348,11 +373,19 @@ private fun DateCard(
                 }
             }
             if (ahead && !time.skipped && full) MetaText("This date is full; you can say maybe.")
-            if (!time.skipped && (event.canManage || inIt)) {
+            if (time.checkinOpen && (inIt || time.myCheckin != null || event.canManage)) {
+                Events.myCheckinText(time.myCheckin)?.let { MetaText(it, maxLines = 2) }
+                if (Events.selfMarked(time.myCheckin)) {
+                    LinkText("Take it back", { onCheckIn(false) }, enabled = !busy)
+                } else {
+                    Button(onClick = { onCheckIn(true) }, enabled = !busy) { Text("I'm here") }
+                }
+            }
+            if (!time.skipped && (event.canManage || inIt || time.myCheckin != null)) {
                 if (roster == null) {
                     LinkText("See the roster", { onRoster(true) }, enabled = !busy)
                 } else {
-                    RosterList(roster, busy, onTakeOff)
+                    RosterList(roster, busy, onTakeOff, onCame)
                     LinkText("Hide the roster", { onRoster(false) })
                 }
             }
@@ -367,35 +400,101 @@ private fun DateCard(
     }
 }
 
-/** A date's roster: everyone's answer, and for organisers, taking someone off. */
+/** A date's roster: everyone's answer and check-in; for organisers, marking who came and taking someone off. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RosterList(roster: Roster, busy: Boolean, onTakeOff: (RosterPerson) -> Unit) {
+private fun RosterList(
+    roster: Roster,
+    busy: Boolean,
+    onTakeOff: (RosterPerson) -> Unit,
+    onCame: (String, Boolean) -> Unit,
+) {
     val navigator = LocalNavigator.current
+    val marking = roster.canManage && roster.checkinOpen
     Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         val lead = "Roster" + roster.spots?.let { " · ${roster.spotsLeft ?: 0} of $it spots left" }.orEmpty()
         Text(lead, style = MaterialTheme.typography.titleSmall)
         if (roster.people.isEmpty()) MetaText("Nobody has answered for this date yet.")
-        EventAnswer.entries.forEach { answer ->
-            val people = roster.people.filter { it.answer == answer.key }
+        // Going, maybe, those who came without answering, then can't.
+        val groups = listOf(EventAnswer.Going, EventAnswer.Maybe, null, EventAnswer.Cant)
+        groups.forEach { answer ->
+            val people = roster.people.filter { it.answer == answer?.key }
             if (people.isNotEmpty()) {
-                MetaText("${answer.label} (${people.size})")
+                MetaText("${answer?.label ?: "Came without answering"} (${people.size})")
                 people.forEach { person ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Row(
-                            Modifier
-                                .weight(1f)
-                                .clickable(role = Role.Button) { navigator.person(person.id) }
-                                .padding(vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable(role = Role.Button) { navigator.person(person.id) }
+                            .padding(top = 6.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Avatar(person.id, person.name, size = 26.dp)
+                        Text(person.name, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    val mark = Events.checkinText(person.checkin)
+                    val takeOff = roster.canManage && answer != EventAnswer.Cant
+                    if (mark != null || marking || takeOff) {
+                        FlowRow(
+                            Modifier.padding(start = 34.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
-                            Avatar(person.id, person.name, size = 26.dp)
-                            Text(person.name, style = MaterialTheme.typography.bodyMedium)
-                        }
-                        if (roster.canManage && answer != EventAnswer.Cant) {
-                            LinkText("Take off", { onTakeOff(person) }, enabled = !busy)
+                            mark?.let { MetaText("✓ $it") }
+                            if (marking) {
+                                val marked = Events.organiserMarked(person.checkin)
+                                LinkText(if (marked) "Not here after all" else "Came", { onCame(person.id, !marked) }, enabled = !busy)
+                            }
+                            if (takeOff) LinkText("Take off", { onTakeOff(person) }, enabled = !busy)
                         }
                     }
+                }
+            }
+        }
+        if (marking) WalkIn(roster.people.map { it.id }.toSet(), busy) { onCame(it, true) }
+    }
+}
+
+/** For organisers while a date takes check-ins: find a member who came without answering. */
+@Composable
+private fun WalkIn(known: Set<String>, busy: Boolean, onAdd: (String) -> Unit) {
+    val api = LocalAppContainer.current.api
+    val scope = rememberCoroutineScope()
+    var query by rememberSaveable { mutableStateOf("") }
+    var found by remember { mutableStateOf<List<SearchItem>?>(null) }
+    fun look() {
+        val text = query.trim()
+        if (text.isEmpty()) return
+        scope.launch {
+            found = try {
+                api.search(text, "user").groups.firstOrNull { it.kind == "user" }?.items.orEmpty()
+                    .filter { it.id != null && it.id !in known }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                emptyList()
+            }
+        }
+    }
+    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it; found = null },
+            label = { Text("Someone came without answering?") },
+            placeholder = { Text("Their name") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { look() }),
+            trailingIcon = { TextButton(onClick = { look() }, enabled = query.isNotBlank()) { Text("Find") } },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        found?.let { people ->
+            if (people.isEmpty()) MetaText("No one by that name who isn't on the roster.", maxLines = 2)
+            people.forEach { person ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(person.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    LinkText("Came", { person.id?.let(onAdd); found = null; query = "" }, enabled = !busy)
                 }
             }
         }
