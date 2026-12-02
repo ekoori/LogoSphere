@@ -78,6 +78,7 @@ tags:
   - name: Events
   - name: Announcements
   - name: Invitations
+  - name: Documents
 
 paths:
 
@@ -1563,6 +1564,11 @@ paths:
                   description: >-
                     What whoever takes it up ticks first ("18 or older", "Bring gloves"). A tick is the
                     person's own word, not a check.
+                document_ids:
+                  type: array
+                  maxItems: 10
+                  items: { type: string, format: uuid }
+                  description: Documents of the group it is posted as, or of the project it names
                 also_sphere_ids:
                   type: array
                   items: { type: string, format: uuid }
@@ -1631,7 +1637,7 @@ paths:
     patch:
       summary: "Edit an opening (its provider); once it has exchanges the edit becomes a new version"
       description: >-
-        Any of title, description, values, kind, time_commitment, requirements, borrow (older apps:
+        Any of title, description, values, kind, time_commitment, requirements, document_ids, borrow (older apps:
         true makes it a loan, false a gift). Fields sent unchanged are no edit. Changed requirements
         must be ticked by whoever already accepted before Confirm.
       operationId: editOpening
@@ -3836,6 +3842,87 @@ paths:
         '404': { description: "Not there." }
       tags: [Events]
 
+  /api/groups/{group_id}/documents:
+    parameters:
+      - { name: group_id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: An alliance's or project's documents (a sphere has none)
+      operationId: listDocuments
+      responses:
+        '200':
+          description: "`documents` by title, and `can_manage`."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  documents: { type: array, items: { $ref: '#/components/schemas/DocumentSummary' } }
+                  can_manage: { type: boolean }
+        '403': { description: "Not inside its sphere." }
+        '404': { description: "No such group." }
+      tags: [Documents]
+    post:
+      summary: Write a document (the group's managers)
+      operationId: createDocument
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DocumentInput' }
+      responses:
+        '201':
+          description: Written, as version 1.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DocumentRead' }
+        '400': { description: "A sphere, or no title or words, or too long." }
+        '403': { description: "Not a manager." }
+        '409': { description: "A closed project, or the group keeps 100 already." }
+      tags: [Documents]
+
+  /api/documents/{document_id}:
+    parameters:
+      - { name: document_id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: One document, its words parsed into blocks
+      operationId: getDocument
+      parameters:
+        - { name: version, in: query, required: false, schema: { type: integer }, description: An older version }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DocumentRead' }
+        '404': { description: "Not there, removed, or not yours to read." }
+      tags: [Documents]
+    patch:
+      summary: Change a document (the group's managers); every save is a new version
+      operationId: editDocument
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DocumentInput' }
+      responses:
+        '200':
+          description: Saved (the same version when nothing changed).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DocumentRead' }
+        '400': { description: "No title or words, or too long." }
+        '403': { description: "Not a manager." }
+        '404': { description: "Not there." }
+      tags: [Documents]
+    delete:
+      summary: Remove a document (the group's managers); ticks that named it keep their words
+      operationId: removeDocument
+      responses:
+        '200': { description: Removed. }
+        '403': { description: "Not a manager." }
+        '404': { description: "Not there." }
+      tags: [Documents]
+
   /api/announcements/{group_id}:
     parameters:
       - { name: group_id, in: path, required: true, schema: { type: string } }
@@ -4410,6 +4497,10 @@ components:
           type: array
           items: { type: string }
           description: What whoever takes it up ticks first
+        document_ids:
+          type: array
+          items: { type: string, format: uuid }
+          description: Documents of its group it attaches
 
     OpeningEnriched:
       allOf:
@@ -4429,6 +4520,10 @@ components:
                 - $ref: '#/components/schemas/OpeningActivity'
               nullable: true
               description: Present only when cadence is "perpetual".
+            documents:
+              type: array
+              description: "Single opening read only: the attached documents still there"
+              items: { $ref: '#/components/schemas/DocumentSummary' }
             acceptance_ticks:
               type: object
               description: >-
@@ -4453,6 +4548,74 @@ components:
         exchange_id: { type: string, format: uuid, nullable: true }
         created_at: { type: string, format: date-time }
         take_part_id: { type: string, format: uuid, nullable: true }
+
+    DocumentInput:
+      type: object
+      properties:
+        title: { type: string, maxLength: 120 }
+        body:
+          type: string
+          maxLength: 20000
+          description: >-
+            Plain text with a little formatting: # headings (up to ###), - or * bullets, 1. numbered lists,
+            **bold**, [words](https://...) or bare https:// links; a blank line between paragraphs.
+
+    DocumentSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        version: { type: integer }
+        updated_at: { type: string, format: date-time }
+        group_id: { type: string, format: uuid }
+
+    DocumentSpan:
+      type: object
+      properties:
+        text: { type: string }
+        bold: { type: boolean }
+        link: { type: string, description: "http, https or mailto only" }
+
+    DocumentBlock:
+      type: object
+      properties:
+        type: { type: string, enum: [heading, paragraph, list] }
+        level: { type: integer, description: "Headings: 1 to 3" }
+        spans: { type: array, items: { $ref: '#/components/schemas/DocumentSpan' } }
+        ordered: { type: boolean, description: "Lists" }
+        items:
+          type: array
+          description: "Lists: each item's spans"
+          items: { type: array, items: { $ref: '#/components/schemas/DocumentSpan' } }
+
+    DocumentRead:
+      type: object
+      properties:
+        document:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            group_id: { type: string, format: uuid }
+            title: { type: string }
+            body: { type: string, description: The words as written, for editing }
+            blocks: { type: array, items: { $ref: '#/components/schemas/DocumentBlock' } }
+            version: { type: integer }
+            latest_version: { type: integer }
+            made_at: { type: string, format: date-time }
+            made_by: { type: string, format: uuid, nullable: true }
+            made_by_name: { type: string, nullable: true }
+            removed: { type: boolean }
+        group: { type: object, properties: { id: { type: string }, kind: { type: string }, name: { type: string } } }
+        versions:
+          type: array
+          description: The latest 50, newest first
+          items:
+            type: object
+            properties:
+              version: { type: integer }
+              made_at: { type: string, format: date-time }
+              made_by: { type: string, format: uuid, nullable: true }
+        can_manage: { type: boolean }
 
     Tick:
       type: object

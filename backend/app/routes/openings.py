@@ -12,7 +12,7 @@ from app.middleware.session_middleware import validate_session
 from app.models.notification import Notification
 from app.utils.demo import is_agent, is_demo_sphere
 from app.utils.access import Sight, as_uuid
-from app.utils import evidence, messaging, openings_feed, places, requirements, safety
+from app.utils import documents, evidence, groups, messaging, openings_feed, places, requirements, safety
 from app.utils.search_vectors import invalidate_index
 
 logger = logging.getLogger(__name__)
@@ -167,6 +167,41 @@ def _clean_new_opening(data, user_id):
     return out, None
 
 
+ATTACHED_MOST = 10
+
+
+def _its_groups(provider_id, project_name, sphere_id):
+    """The alliances and projects an opening belongs to: the one it is posted as, and the project it names."""
+    found = set()
+    poster = groups.find(provider_id) if provider_id else None
+    if poster and poster.kind in documents.KINDS:
+        found.add(poster.id)
+    if project_name:
+        from app.models.project import Project
+        found |= {p.project_id for p in Project.get_all()
+                  if p.name == project_name and (not sphere_id or str(p.sphere_id) == str(sphere_id))}
+    return found
+
+
+def _attachable(ids, provider_id, project_name, sphere_id):
+    """(document ids to store, None) or (None, why not): documents of a group the opening belongs to."""
+    if ids is None:
+        return [], None
+    if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+        return None, 'Documents are a list of ids.'
+    wanted = list(dict.fromkeys(as_uuid(i) for i in ids))
+    if None in wanted:
+        return None, 'Documents are a list of ids.'
+    if len(wanted) > ATTACHED_MOST:
+        return None, f'At most {ATTACHED_MOST} documents.'
+    mine = _its_groups(provider_id, project_name, sphere_id)
+    for doc_id in wanted:
+        doc = documents.get(doc_id)
+        if not doc or doc['removed'] or as_uuid(doc['group_id']) not in mine:
+            return None, 'Attach documents of the group it is posted as, or of its project.'
+    return wanted, None
+
+
 class _ListContext:
     """What the marketplace list needs, read once per request. Built opening
     by opening it took ~5 queries each - over a second for the demo's ~130."""
@@ -301,6 +336,7 @@ def _enrich_service(s, viewer, include_exchanges=False, ctx=None):
                 'missing': requirements.missing(asks, a.get('take_part_id')) if a['status'] == 'pending' else [],
             }
             for a in d['pending_acceptances'] + ([d['my_acceptance']] if d['my_acceptance'] else [])}
+        d['documents'] = documents.titles(s.document_ids)
         d['point'] = places.exact_spot(s.place)
         d['exchanges'] = Service.acceptances(sid, status='confirmed')
         # Previous versions of this opening (each frozen because it had a
@@ -363,6 +399,11 @@ def create_service(user_id=None):
                     'acting_user_id': str(user_id), 'acting_user_name': actor_name}
         else:
             provider_id = uuid.UUID(str(user_id))
+        attached, wrong = _attachable(data.get('document_ids'), provider_id, data.get('project_name'),
+                                      data.get('sphere_id'))
+        if wrong:
+            return jsonify({'message': wrong}), 400
+        data = {**data, 'document_ids': attached}
 
         new_service = Service.create(data=data, provider_id=provider_id)
         logger.info(f"Created service {new_service.service_id}")
@@ -405,8 +446,8 @@ def edit_opening(service_id, user_id=None):
         if 'values' in data and isinstance(data['values'], list):
             edits['values'] = data['values']
         # These may come unchanged with the rest of a form: only a change counts.
-        said = {'kind', 'borrow', 'time_commitment', 'requirements'} & set(data)
-        if said - {'requirements'}:
+        said = {'kind', 'borrow', 'time_commitment', 'requirements', 'document_ids'} & set(data)
+        if said & {'kind', 'borrow', 'time_commitment'}:
             kind, wrong = _kind_and_time(data, was=service)
             if wrong:
                 return jsonify({'message': wrong}), 400
@@ -419,6 +460,13 @@ def edit_opening(service_id, user_id=None):
                 return jsonify({'message': wrong}), 400
             if asks != service.requirements:
                 edits['requirements'] = asks
+        if 'document_ids' in said:
+            attached, wrong = _attachable(data['document_ids'], service.provider_id, service.project_name,
+                                          service.sphere_id)
+            if wrong:
+                return jsonify({'message': wrong}), 400
+            if attached != service.document_ids:
+                edits['document_ids'] = attached
         if not edits and said:
             return jsonify({'message': 'Opening updated', 'versioned': False,
                             'service': service.to_dict(include_image=False)}), 200

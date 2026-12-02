@@ -39,12 +39,14 @@ class Service:
                  acting_user_id=None, acting_user_name=None,
                  version=1, is_current=True, replaces_service_id=None,
                  image_ref_service_id=None, has_image=None, image_object=None, place=None,
-                 borrow=None, shared_with=None, kind=None, time_commitment=None, requirements=None):
+                 borrow=None, shared_with=None, kind=None, time_commitment=None, requirements=None,
+                 document_ids=None):
         # What it is about: time and help, a thing to give, a thing to lend. None: not said (older openings).
         self.kind = kind if kind in KINDS else (LEND if borrow else None)
         self.borrow = bool(borrow) or self.kind == LEND  # a loan: it comes back
         self.time_commitment = time_commitment if self.kind == HELP else None
         self.requirements = list(requirements or [])   # what whoever takes it up ticks (app/utils/requirements.py)
+        self.document_ids = list(document_ids or [])   # its group's documents it attaches (app/utils/documents.py)
         self.shared_with = set(shared_with or ())       # spheres beside its own
         self.place = place          # JSON (app/utils/places.py); to_dict tells only its words
         self.service_id = service_id
@@ -134,6 +136,7 @@ class Service:
             'kind': self.kind,
             'time_commitment': self.time_commitment,
             'requirements': self.requirements,
+            'document_ids': [str(i) for i in self.document_ids],
         }
 
     @classmethod
@@ -165,6 +168,7 @@ class Service:
             'kind': None, 'borrow': False, 'time_commitment': None}
         borrow, shared_with = stored['borrow'], set(data.get('shared_with') or ())
         requirements = list(data.get('requirements') or [])
+        document_ids = list(data.get('document_ids') or [])
 
         # Look up provider name from users table if not supplied by the client.
         if not provider_name:
@@ -183,20 +187,21 @@ class Service:
         INSERT INTO services (service_id, type, title, description, provider_id, provider_name,
                               sphere_id, sphere_name, status, created_at, values, likes, project_name,
                               image_key, cadence, acting_user_id, acting_user_name, borrow, shared_with,
-                              kind, time_commitment, requirements)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                              kind, time_commitment, requirements, document_ids)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """
         cassandra_session.execute(query, (
             service_id, type_, title, description, provider_id, provider_name,
             sphere_id, sphere_name, status, created_at, values, 0, project_name, image_key, cadence,
             acting_user_id, acting_user_name, borrow, shared_with or None, stored['kind'], stored['time_commitment'],
-            requirements or None
+            requirements or None, document_ids or None
         ))
         made = cls(service_id, type_, title, description, provider_id, provider_name,
                    sphere_id, sphere_name, status, values, 0, project_name, image_key, cadence,
                    created_at=created_at, acting_user_id=acting_user_id, acting_user_name=acting_user_name,
                    borrow=borrow, shared_with=shared_with, is_current=True, kind=stored['kind'],
-                   time_commitment=stored['time_commitment'], requirements=requirements)
+                   time_commitment=stored['time_commitment'], requirements=requirements,
+                   document_ids=document_ids)
         _feed(made)
         return made
 
@@ -224,6 +229,7 @@ class Service:
             kind=getattr(r, 'kind', None),
             time_commitment=getattr(r, 'time_commitment', None),
             requirements=getattr(r, 'requirements', None),
+            document_ids=getattr(r, 'document_ids', None),
         )
 
     # Every column except the banner blob - the marketplace list never needs it.
@@ -232,13 +238,14 @@ class Service:
                   "accepted_by_name, created_at, accepted_at, in_progress_at, completed_at, "
                   "acting_user_id, acting_user_name, version, is_current, replaces_service_id, "
                   "image_ref_service_id, has_image, image_object, place, borrow, shared_with, kind, time_commitment, "
-                  "requirements")
+                  "requirements, document_ids")
 
     DDL = ('ALTER TABLE services ADD IF NOT EXISTS borrow boolean',
            'ALTER TABLE services ADD IF NOT EXISTS shared_with set<uuid>',
            'ALTER TABLE services ADD IF NOT EXISTS kind text',
            'ALTER TABLE services ADD IF NOT EXISTS time_commitment text',
            'ALTER TABLE services ADD IF NOT EXISTS requirements list<text>',
+           'ALTER TABLE services ADD IF NOT EXISTS document_ids list<uuid>',
            'ALTER TABLE opening_acceptances ADD IF NOT EXISTS take_part_id uuid')
 
     @classmethod
@@ -352,7 +359,8 @@ class Service:
         _feed(service_id)
 
     # ── Versioning (edit history for openings tied to an exchange) ─────────────
-    _EDITABLE = ('title', 'description', 'values', 'borrow', 'kind', 'time_commitment', 'requirements')
+    _EDITABLE = ('title', 'description', 'values', 'borrow', 'kind', 'time_commitment', 'requirements',
+                 'document_ids')
 
     @classmethod
     def has_related_exchange(cls, service_id):
@@ -395,15 +403,16 @@ class Service:
                provider_name, sphere_id, sphere_name, status, created_at, values, likes,
                project_name, image_key, cadence, acting_user_id, acting_user_name,
                version, is_current, replaces_service_id, image_ref_service_id, place, borrow, shared_with,
-               kind, time_commitment, requirements)
-               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+               kind, time_commitment, requirements, document_ids)
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
             [new_id, old.type, title, description, old.provider_id, old.provider_name,
              old.sphere_id, old.sphere_name, 'Posted', created_at, values or [], 0,
              old.project_name, old.image_key, old.cadence, old.acting_user_id,
              old.acting_user_name, (old.version or 1) + 1, True, old.service_id, image_ref, old.place,
              edits.get('borrow', old.borrow), old.shared_with or None,
              edits.get('kind', old.kind), edits.get('time_commitment', old.time_commitment),
-             edits.get('requirements', old.requirements) or None])
+             edits.get('requirements', old.requirements) or None,
+             edits.get('document_ids', old.document_ids) or None])
         # Freeze the previous version so it no longer appears as the live opening.
         cassandra_session.execute(
             "UPDATE services SET is_current = false WHERE service_id = %s", [old.service_id])
