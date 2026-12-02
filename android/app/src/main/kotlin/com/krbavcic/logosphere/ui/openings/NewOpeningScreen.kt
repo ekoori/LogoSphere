@@ -64,6 +64,8 @@ import com.krbavcic.logosphere.core.logic.PlaceDraft
 import com.krbavcic.logosphere.core.logic.Places
 import com.krbavcic.logosphere.core.logic.Sharing
 import com.krbavcic.logosphere.core.logic.Kinds
+import com.krbavcic.logosphere.core.logic.Requirements
+import com.krbavcic.logosphere.ui.common.RequirementsField
 import com.krbavcic.logosphere.ui.common.SharePicker
 import com.krbavcic.logosphere.ui.common.PlaceDraftSaver
 import com.krbavcic.logosphere.ui.common.PlacePicker
@@ -116,6 +118,7 @@ class NewOpeningViewModel(
             say("Give it a title.")
             return
         }
+        Requirements.problem(opening.requirements)?.let { return say(it) }
         place.problem?.let { return say(it) }
         val lost = mutableListOf<String>()
         act(onSuccess = {
@@ -183,6 +186,7 @@ fun NewOpeningScreen(actingAsKind: CommunityKind? = null, actingAsId: String? = 
     var where by rememberSaveable(stateSaver = PlaceDraftSaver) { mutableStateOf(PlaceDraft()) }
     var kind by rememberSaveable { mutableStateOf<String?>(null) }
     var time by rememberSaveable { mutableStateOf("") }
+    var asks by rememberSaveable { mutableStateOf("") }
     var alsoIn by rememberSaveable { mutableStateOf(listOf<String>()) }
     val simple = LocalSimple.current
 
@@ -248,6 +252,7 @@ fun NewOpeningScreen(actingAsKind: CommunityKind? = null, actingAsId: String? = 
                     maxLines = 2,
                 )
                 if (kind == Kinds.HELP) TimeField(time, { time = it })
+                if (!simple) RequirementsField(asks, { asks = it })
                 Picker(
                     label = "Sphere",
                     choices = listOf(Choice(null, "None — visible to everyone")) + places.spheres.map { Choice(it.id, it.name) },
@@ -290,6 +295,7 @@ fun NewOpeningScreen(actingAsKind: CommunityKind? = null, actingAsId: String? = 
                                 actingAsId = places.actingAs?.id,
                                 kind = kind,
                                 timeCommitment = Kinds.timeToSend(kind, time),
+                                requirements = Requirements.parseLines(asks),
                                 alsoSphereIds = alsoIn.filter { id -> shareable.any { it.id == id } },
                             ),
                             picture,

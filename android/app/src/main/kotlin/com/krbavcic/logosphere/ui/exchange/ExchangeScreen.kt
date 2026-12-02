@@ -86,6 +86,7 @@ import com.krbavcic.logosphere.ui.common.GroupAvatar
 import com.krbavcic.logosphere.ui.common.LikeControl
 import com.krbavcic.logosphere.ui.common.LoadContent
 import com.krbavcic.logosphere.ui.common.MetaText
+import com.krbavcic.logosphere.ui.common.TicksShown
 import com.krbavcic.logosphere.ui.common.PersonaTag
 import com.krbavcic.logosphere.ui.common.PrimaryAction
 import com.krbavcic.logosphere.ui.common.ProgressTimeline
@@ -287,6 +288,7 @@ private fun ExchangeContent(data: ExchangeData, vm: ExchangeViewModel, busy: Boo
                 Sharing.loanNote(x)?.let {
                     Text(it, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                 }
+                TicksShown(x.ticks, lead = "Ticked before taking it up")
                 if (x.isFinished) MetaText("✓ This exchange is finished — its details are locked.", maxLines = 2)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (x.projectId != null && x.projectName != null) {

@@ -158,8 +158,9 @@ person). Privacy and How it works say all this.
 ## API (all in LogoSphereAPI.yaml)
 
 - Openings: `kind`, `time_commitment`, `requirements`, `checklist_id`, `document_ids`, `event_id` on create, edit and
-  read. `GET /api/openings/<id>/requirements` (items for the viewer, documents linked). `POST .../accept` takes
-  `ticks`. An event's reads name the openings that link it.
+  read. The single opening read carries `acceptance_ticks` (by accepter: ticks, and what is still to tick) beside
+  the acceptances, so the list and the read agree on those. `POST .../accept` takes `ticks`; sent again on a pending
+  acceptance it ticks what was added since. An event's reads name the openings that link it.
 - Documents: `GET|POST /api/groups/<id>/documents`, `GET|PATCH|DELETE /api/documents/<id>`
   (`?version=` to read an older one).
 - Checklists: `GET|POST /api/groups/<id>/checklists`, `PATCH|DELETE /api/checklists/<id>`,
@@ -191,8 +192,8 @@ be tried.
 
 ## Stages
 
-- [ ] V1 Help/Give/Lend and time commitment (server, spec, tests; site; app; deploy)
-- [ ] V2 The opening's own requirements, ticked for each exchange; Confirm gated
+- [x] V1 Help/Give/Lend and time commitment (server, spec, tests; site; app; deploy)
+- [x] V2 The opening's own requirements, ticked for each exchange; Confirm gated
 - [ ] V3 Group documents: write, version, read; attach to openings
 - [ ] V4 Group checklists; on openings; managers' Ticks tab
 - [ ] V5 Event spots; the link between an event and a Help opening; the roster

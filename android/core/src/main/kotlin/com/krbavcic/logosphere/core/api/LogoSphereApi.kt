@@ -608,6 +608,9 @@ class LogoSphereApi(
             put("status", "Posted")
             opening.kind?.let { put("kind", it) }
             opening.timeCommitment?.let { put("time_commitment", it) }
+            if (opening.requirements.isNotEmpty()) {
+                put("requirements", buildJsonArray { opening.requirements.forEach { add(JsonPrimitive(it)) } })
+            }
             if (opening.alsoSphereIds.isNotEmpty()) {
                 put("also_sphere_ids", buildJsonArray { opening.alsoSphereIds.forEach { add(JsonPrimitive(it)) } })
             }
@@ -620,7 +623,14 @@ class LogoSphereApi(
      * Title, description and, when [kind] is given, what it is about and its time. Once an exchange links
      * to the opening, this makes a new version.
      */
-    suspend fun editOpening(id: String, title: String, description: String, kind: KindChange? = null): OpeningEditResult = patch(
+    /** [kind] and [requirements]: sent only when they changed. */
+    suspend fun editOpening(
+        id: String,
+        title: String,
+        description: String,
+        kind: KindChange? = null,
+        requirements: List<String>? = null,
+    ): OpeningEditResult = patch(
         "/api/openings/$id",
         buildJsonObject {
             put("title", title.trim())
@@ -629,6 +639,7 @@ class LogoSphereApi(
                 put("kind", kind.kind)
                 put("time_commitment", kind.timeCommitment)
             }
+            if (requirements != null) put("requirements", buildJsonArray { requirements.forEach { add(JsonPrimitive(it)) } })
         },
     )
 
@@ -643,10 +654,17 @@ class LogoSphereApi(
     }
 
     /** Step one of two: signal acceptance, as yourself or as an alliance/project you manage. */
-    suspend fun acceptOpening(id: String, actingAsId: String? = null) {
+    /**
+     * [ticks]: every requirement it asks, ticked. Sent again on a pending acceptance, it ticks what
+     * the opening asked for since.
+     */
+    suspend fun acceptOpening(id: String, actingAsId: String? = null, ticks: List<String> = emptyList()) {
         post<JsonElement>(
             "/api/openings/$id/accept",
-            buildJsonObject { if (actingAsId != null) put("acting_as_id", actingAsId) },
+            buildJsonObject {
+                if (actingAsId != null) put("acting_as_id", actingAsId)
+                put("ticks", buildJsonArray { ticks.forEach { add(JsonPrimitive(it)) } })
+            },
         )
     }
 

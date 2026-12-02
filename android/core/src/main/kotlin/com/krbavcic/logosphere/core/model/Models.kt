@@ -158,6 +158,19 @@ data class Acceptance(
     @SerialName("is_agent") val isAgent: Boolean = false,
 )
 
+/** One requirement ticked: its words then, and when ([com.krbavcic.logosphere.core.logic.Requirements]). */
+@Serializable
+data class Tick(
+    val words: String,
+    @SerialName("ticked_at") val tickedAt: String? = null,
+    @SerialName("document_id") val documentId: String? = null,
+    @SerialName("document_version") val documentVersion: Int? = null,
+)
+
+/** An acceptance's ticks, and (pending) what it asks that isn't ticked yet. */
+@Serializable
+data class AcceptanceTicks(val ticks: List<Tick> = emptyList(), val missing: List<String> = emptyList())
+
 /** A perpetual opening's many acceptances, folded into one date per phase. */
 @Serializable
 data class OpeningActivity(
@@ -225,6 +238,10 @@ data class Opening(
     @SerialName("kind") val kindSaid: String? = null,
     /** Help only: about how much time, in words. */
     @SerialName("time_commitment") val timeCommitment: String? = null,
+    /** What whoever takes it up ticks first. */
+    val requirements: List<String> = emptyList(),
+    /** Detail only: by accepter id, the ticks of the acceptances the viewer may confirm and the viewer's own. */
+    @SerialName("acceptance_ticks") val acceptanceTicks: Map<String, AcceptanceTicks> = emptyMap(),
     /** Spheres it's shared with beside its own: those the viewer is in (all, for who runs it). */
     @SerialName("shared_with") val sharedWith: List<GroupSummary> = emptyList(),
 ) {
@@ -256,6 +273,8 @@ data class NewOpening(
     val kind: String? = null,
     /** Help only: about how much time, in words. */
     val timeCommitment: String? = null,
+    /** What whoever takes it up ticks first. */
+    val requirements: List<String> = emptyList(),
     /** Spheres to share it with beside its own. */
     val alsoSphereIds: List<String> = emptyList(),
 )
@@ -351,6 +370,8 @@ data class Exchange(
     @SerialName("other_is_agent") val otherIsAgent: Boolean = false,
     /** A loan. Only a single exchange's own page says. */
     val borrow: Boolean = false,
+    /** What the one who took up its opening ticked; its own page, for its two sides. */
+    val ticks: List<Tick> = emptyList(),
 ) {
     fun likesFor(target: LikeTarget): LikeInfo = likes[target.key] ?: LikeInfo()
 }

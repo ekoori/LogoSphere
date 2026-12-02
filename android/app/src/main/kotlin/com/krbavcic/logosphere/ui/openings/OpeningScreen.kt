@@ -94,6 +94,12 @@ import com.krbavcic.logosphere.ui.common.ReportLink
 import com.krbavcic.logosphere.core.logic.Sharing
 import com.krbavcic.logosphere.core.model.GroupSummary
 import com.krbavcic.logosphere.ui.common.TimeLine
+import com.krbavcic.logosphere.ui.common.RequirementsField
+import com.krbavcic.logosphere.ui.common.RequirementsList
+import com.krbavcic.logosphere.ui.common.TickBoxes
+import com.krbavcic.logosphere.ui.common.TicksShown
+import com.krbavcic.logosphere.core.logic.Requirements
+import com.krbavcic.logosphere.core.model.AcceptanceTicks
 import com.krbavcic.logosphere.core.logic.Kinds
 import com.krbavcic.logosphere.core.model.KindChange
 import com.krbavcic.logosphere.ui.common.ShareDialog
@@ -145,10 +151,16 @@ class OpeningViewModel(private val app: AppContainer, private val id: String) : 
         reload()
     }
 
-    fun accept(actingAsId: String?) = act(onSuccess = {
+    fun accept(actingAsId: String?, ticks: List<String>) = act(onSuccess = {
         changed(Change.Openings)
         say("Accepted. ${current?.opening?.provider ?: "The provider"} will confirm.")
-    }) { app.api.acceptOpening(id, actingAsId) }
+    }) { app.api.acceptOpening(id, actingAsId, ticks) }
+
+    /** It asked for more after you accepted: tick that too, so it can be confirmed. */
+    fun tickMore(ticks: List<String>) = act(onSuccess = {
+        changed(Change.Openings)
+        say("Your ticks were sent.")
+    }) { app.api.acceptOpening(id, ticks = ticks) }
 
     fun confirm(acceptance: Acceptance) = act {
         val result = app.api.confirmAcceptance(id, acceptance.accepterId)
@@ -195,21 +207,34 @@ class OpeningViewModel(private val app: AppContainer, private val id: String) : 
      * Once an exchange links to the opening, the server keeps it as it was and saves the edit as a
      * new version, whether the words changed or only the place: follow to whichever is current.
      */
-    fun edit(title: String, description: String, kind: String?, time: String, place: PlaceDraft?, onDone: () -> Unit) {
+    fun edit(
+        title: String,
+        description: String,
+        kind: String?,
+        time: String,
+        asks: String,
+        place: PlaceDraft?,
+        onDone: () -> Unit,
+    ) {
         if (title.isBlank()) {
             say("The title can't be empty.")
             return
         }
         place?.problem?.let { return say(it) }
+        val requirements = Requirements.parseLines(asks)
+        Requirements.problem(requirements)?.let { return say(it) }
         val was = current?.opening ?: return
+        val requirementsChange = requirements.takeIf { it != was.requirements }
         val sendTime = Kinds.timeToSend(kind, time)
         // Only what changed: an old opening that never said its kind keeps not saying it.
         val kindChange = if (kind != null && (kind != was.kind || sendTime != was.timeCommitment)) KindChange(kind, sendTime) else null
         act {
             var latest = id
             try {
-                if (title.trim() != was.title || description != was.description.orEmpty() || kindChange != null) {
-                    val result = app.api.editOpening(id, title, description, kindChange)
+                if (title.trim() != was.title || description != was.description.orEmpty() || kindChange != null ||
+                    requirementsChange != null
+                ) {
+                    val result = app.api.editOpening(id, title, description, kindChange, requirementsChange)
                     if (result.versioned) result.service?.id?.let { latest = it }
                 }
                 if (place?.changed == true) app.api.savePlace(Places.OPENINGS, latest, place).id?.let { latest = it }
@@ -374,7 +399,9 @@ private fun OpeningContent(data: OpeningData, vm: OpeningViewModel, busy: Boolea
                     EditOpeningForm(
                         opening,
                         busy,
-                        onSave = { title, description, kind, time, place -> vm.edit(title, description, kind, time, place) { editing = false } },
+                        onSave = { title, description, kind, time, asks, place ->
+                            vm.edit(title, description, kind, time, asks, place) { editing = false }
+                        },
                         onCancel = { editing = false },
                     )
                 } else {
@@ -382,6 +409,8 @@ private fun OpeningContent(data: OpeningData, vm: OpeningViewModel, busy: Boolea
                     opening.description?.takeIf { it.isNotBlank() }?.let {
                         Text(it, style = MaterialTheme.typography.bodyLarge)
                     }
+                    // Whoever may take it up ticks them by the Accept button instead.
+                    if (!OpeningRules.canAccept(opening, me)) RequirementsList(opening.requirements)
                     ExactSpot(opening.point)
                     if (canManage && !cancelled) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -432,6 +461,7 @@ private fun OpeningContent(data: OpeningData, vm: OpeningViewModel, busy: Boolea
                             if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             PendingRow(
                                 acceptance,
+                                opening.acceptanceTicks[acceptance.accepterId],
                                 busy,
                                 onConfirm = { vm.confirm(acceptance) },
                                 onDecline = { vm.decline(acceptance) },
@@ -513,7 +543,10 @@ private fun ActionsCard(data: OpeningData, vm: OpeningViewModel, busy: Boolean, 
     val canAccept = OpeningRules.canAccept(opening, me)
     val canWithdraw = OpeningRules.canWithdraw(opening, me)
     var acceptAs by rememberSaveable { mutableStateOf<String?>(null) }
+    var ticked by rememberSaveable(opening.id) { mutableStateOf(listOf<String>()) }
     val simple = LocalSimple.current
+    // What it asks that you haven't ticked, once you accepted (it may have asked for more since).
+    val myMissing = mine?.let { opening.acceptanceTicks[it.accepterId]?.missing }.orEmpty()
 
     val hasSomething = canAccept || canWithdraw || mine != null || opening.status == "Cancelled"
     if (!hasSomething) return
@@ -530,6 +563,15 @@ private fun ActionsCard(data: OpeningData, vm: OpeningViewModel, busy: Boolean, 
                     onClick = { navigator.exchange(mine.exchangeId!!) },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("View your exchange") }
+            }
+            if (mine?.status == "pending" && myMissing.isNotEmpty()) {
+                TickBoxes(myMissing, ticked, { ticked = it }, lead = "It asks for more since you accepted. Tick these so it can be confirmed")
+                PrimaryAction(
+                    "Send my ticks",
+                    onClick = { vm.tickMore(Requirements.ticksToSend(opening.requirements, myMissing, ticked.toSet())) },
+                    enabled = myMissing.all { it in ticked },
+                    busy = busy,
+                )
             }
             // Changed your mind? Until the provider confirms, it's yours to take back.
             if (OpeningRules.canTakeBack(opening)) {
@@ -548,9 +590,11 @@ private fun ActionsCard(data: OpeningData, vm: OpeningViewModel, busy: Boolean, 
                         onSelect = { acceptAs = it },
                     )
                 }
+                if (opening.requirements.isNotEmpty()) TickBoxes(opening.requirements, ticked, { ticked = it })
                 PrimaryAction(
                     if (opening.isOffer) "Accept this offer" else "Fulfil this need",
-                    onClick = { vm.accept(acceptAs.takeUnless { simple }) },
+                    onClick = { vm.accept(acceptAs.takeUnless { simple }, ticked.filter { it in opening.requirements }) },
+                    enabled = opening.requirements.all { it in ticked },
                     busy = busy,
                 )
                 MetaText(
@@ -578,7 +622,7 @@ private fun ActionsCard(data: OpeningData, vm: OpeningViewModel, busy: Boolean, 
 private fun EditOpeningForm(
     opening: Opening,
     busy: Boolean,
-    onSave: (String, String, String?, String, PlaceDraft?) -> Unit,
+    onSave: (String, String, String?, String, String, PlaceDraft?) -> Unit,
     onCancel: () -> Unit,
 ) {
     val api = LocalAppContainer.current.api
@@ -600,6 +644,7 @@ private fun EditOpeningForm(
     var description by rememberSaveable(opening.id) { mutableStateOf(opening.description.orEmpty()) }
     var kind by rememberSaveable(opening.id) { mutableStateOf(opening.kind) }
     var time by rememberSaveable(opening.id) { mutableStateOf(opening.timeCommitment.orEmpty()) }
+    var asks by rememberSaveable(opening.id) { mutableStateOf(opening.requirements.joinToString("\n")) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedTextField(
             value = title,
@@ -618,13 +663,14 @@ private fun EditOpeningForm(
         )
         KindChooser(opening.isOffer, kind, { kind = it })
         if (kind == Kinds.HELP) TimeField(time, { time = it })
+        RequirementsField(asks, { asks = it })
         if (placeLoaded || placeFailed) PlaceFields(place.takeIf { placeLoaded }, { place = it }, "Where")
         MetaText(
             "Once an exchange has come from this opening, saving keeps this version as it was and makes a new one.",
             maxLines = 3,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { onSave(title, description, kind, time, place.takeIf { placeLoaded }) }, enabled = title.isNotBlank() && !busy) { Text("Save changes") }
+            Button(onClick = { onSave(title, description, kind, time, asks, place.takeIf { placeLoaded }) }, enabled = title.isNotBlank() && !busy) { Text("Save changes") }
             TextButton(onClick = onCancel, enabled = !busy) { Text("Cancel") }
         }
     }
@@ -665,6 +711,7 @@ private fun RespondentsButton(vm: OpeningViewModel, busy: Boolean) {
 @Composable
 private fun PendingRow(
     acceptance: Acceptance,
+    ticks: AcceptanceTicks?,
     busy: Boolean,
     onConfirm: () -> Unit,
     onDecline: () -> Unit,
@@ -685,8 +732,10 @@ private fun PendingRow(
                 MetaText(via + Dates.ago(acceptance.createdAt))
             }
         }
+        ticks?.let { TicksShown(it.ticks, it.missing) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onConfirm, enabled = !busy, modifier = Modifier.weight(1f)) { Text("Confirm") }
+            // Confirm waits until everything it asks is ticked.
+            Button(onClick = onConfirm, enabled = !busy && ticks?.missing.isNullOrEmpty(), modifier = Modifier.weight(1f)) { Text("Confirm") }
             OutlinedButton(onClick = onDecline, enabled = !busy, modifier = Modifier.weight(1f)) { Text("Decline") }
         }
         onMessage?.let { TextButton(onClick = it) { Text("Message") } }
