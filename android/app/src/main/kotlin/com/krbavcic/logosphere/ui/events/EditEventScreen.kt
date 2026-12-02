@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -296,6 +297,16 @@ private fun EventForm(data: EventFormData, vm: EditEventViewModel, busy: Boolean
                 onClear = { draft = draft.copy(until = null) },
             )
         }
+        OutlinedTextField(
+            value = draft.spots,
+            onValueChange = { typed -> draft = draft.copy(spots = typed.filter { it.isDigit() }.take(5)) },
+            label = { Text("People each date needs (optional)") },
+            placeholder = { Text("No limit") },
+            supportingText = { Text("Once a date is full, people can still say maybe.") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.fillMaxWidth(),
+        )
         LinkText("Times are ${draft.tz.replace('_', ' ')} time. Change", { zoneOpen = true })
         PlaceFields(if (event != null && data.storedPlace == null) null else place, { place = it }, "Where (optional)")
         BannerField(

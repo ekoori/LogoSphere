@@ -40,6 +40,13 @@ import com.krbavcic.logosphere.core.logic.Repeats
 import com.krbavcic.logosphere.core.model.CommunityEvent
 import com.krbavcic.logosphere.core.model.EventTime
 import com.krbavcic.logosphere.core.model.ReportOf
+import com.krbavcic.logosphere.core.model.Roster
+import com.krbavcic.logosphere.core.model.RosterPerson
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlin.coroutines.cancellation.CancellationException
 import com.krbavcic.logosphere.data.Change
 import com.krbavcic.logosphere.ui.LoadViewModel
 import com.krbavcic.logosphere.ui.LocalAppContainer
@@ -72,9 +79,39 @@ class EventViewModel(private val app: AppContainer, private val id: String) : Lo
 
     override suspend fun fetch(force: Boolean): CommunityEvent = app.api.event(id)
 
+    private val _rosters = MutableStateFlow<Map<String, Roster>>(emptyMap())
+
+    /** The rosters open on this screen, by date. */
+    val rosters: StateFlow<Map<String, Roster>> = _rosters.asStateFlow()
+
     private fun changeWith(call: suspend () -> CommunityEvent) = act {
         val saved = call()
         update { saved }
+        refreshRosters()
+        app.changes.emit(Change.Events)
+    }
+
+    /** An answer can change who's on a roster, or whether it's still ours to see. */
+    private suspend fun refreshRosters() {
+        _rosters.value.keys.forEach { day ->
+            val fresh = try {
+                app.api.roster(id, day)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            _rosters.update { if (fresh == null) it - day else it + (day to fresh) }
+        }
+    }
+
+    fun showRoster(day: String) = act { _rosters.update { it + (day to app.api.roster(id, day)) } }
+
+    fun hideRoster(day: String) = _rosters.update { it - day }
+
+    fun takeOff(day: String, userId: String) = act {
+        val roster = app.api.removeFromDate(id, day, userId)
+        _rosters.update { it + (day to roster) }
         app.changes.emit(Change.Events)
     }
 
@@ -111,6 +148,8 @@ fun EventScreen(id: String) {
 @Composable
 private fun EventContent(event: CommunityEvent, vm: EventViewModel, busy: Boolean) {
     val app = LocalAppContainer.current
+    val rosters by vm.rosters.collectAsStateWithLifecycle()
+    var takeOff by remember { mutableStateOf<Pair<String, RosterPerson>?>(null) }
     val navigator = LocalNavigator.current
     val repeats = Repeats.of(event.repeats)
     var cancelAll by rememberSaveable { mutableStateOf(false) }
@@ -164,8 +203,21 @@ private fun EventContent(event: CommunityEvent, vm: EventViewModel, busy: Boolea
                 onAnswer = { vm.answer(time.day, it) },
                 onCancel = { cancelDay = time.day },
                 onPutBack = { vm.putBack(time.day) },
+                roster = rosters[time.day],
+                onRoster = { open -> if (open) vm.showRoster(time.day) else vm.hideRoster(time.day) },
+                onTakeOff = { person -> takeOff = time.day to person },
                 modifier = inset,
             )
+        }
+        if (event.openings.isNotEmpty()) {
+            item(key = "openings") {
+                Column(inset, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Openings for this event", style = MaterialTheme.typography.titleSmall)
+                    event.openings.forEach { opening ->
+                        LinkText(opening.title, { navigator.opening(opening.id) }, Modifier.padding(vertical = 6.dp))
+                    }
+                }
+            }
         }
         item(key = "foot") {
             Column(inset, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -205,6 +257,15 @@ private fun EventContent(event: CommunityEvent, vm: EventViewModel, busy: Boolea
             onClose = { cancelAll = false },
         )
     }
+    takeOff?.let { (day, person) ->
+        ReallyDialog(
+            title = "Take ${person.name.ifBlank { "them" }} off this date?",
+            text = "They are told. They can answer again later.",
+            confirm = "Take off",
+            onConfirm = { vm.takeOff(day, person.id) },
+            onClose = { takeOff = null },
+        )
+    }
     cancelDay?.let { day ->
         ReallyDialog(
             title = "Cancel this date?",
@@ -226,10 +287,16 @@ private fun DateCard(
     onAnswer: (EventAnswer?) -> Unit,
     onCancel: () -> Unit,
     onPutBack: () -> Unit,
+    roster: Roster?,
+    onRoster: (Boolean) -> Unit,
+    onTakeOff: (RosterPerson) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val navigator = LocalNavigator.current
     val told = Events.whenText(time, event.tz)
+    val spots = Events.spotsText(event.spots, time.spotsLeft)
+    val full = Events.isFull(event.spots, time)
+    val inIt = time.myAnswer == EventAnswer.Going.key || time.myAnswer == EventAnswer.Maybe.key
     val ahead = !event.cancelled && !Events.hasEnded(time)
     val coming = Events.comingText(time)
     var showPeople by rememberSaveable(time.day) { mutableStateOf(first) }
@@ -243,13 +310,17 @@ private fun DateCard(
             )
             told.zoneNote?.let { MetaText(it) }
             if (time.skipped) Text("Not on", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
+            if (spots != null && !time.skipped) {
+                if (time.spotsLeft == 0) Text(spots, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
+                else MetaText(spots)
+            }
             if (ahead && !time.skipped) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     EventAnswer.entries.forEach { answer ->
                         val mine = time.myAnswer == answer.key
                         FilterChip(
                             selected = mine,
-                            enabled = !busy,
+                            enabled = !busy && !(answer == EventAnswer.Going && full),
                             onClick = { onAnswer(if (mine) null else answer) },
                             label = { Text(answer.label) },
                         )
@@ -276,11 +347,55 @@ private fun DateCard(
                     }
                 }
             }
+            if (ahead && !time.skipped && full) MetaText("This date is full; you can say maybe.")
+            if (!time.skipped && (event.canManage || inIt)) {
+                if (roster == null) {
+                    LinkText("See the roster", { onRoster(true) }, enabled = !busy)
+                } else {
+                    RosterList(roster, busy, onTakeOff)
+                    LinkText("Hide the roster", { onRoster(false) })
+                }
+            }
             if (event.canManage && ahead && event.repeats != Repeats.Never.key) {
                 if (time.skipped) {
                     LinkText("It's on after all", onPutBack, enabled = !busy)
                 } else {
                     LinkText("Cancel this date", onCancel, enabled = !busy)
+                }
+            }
+        }
+    }
+}
+
+/** A date's roster: everyone's answer, and for organisers, taking someone off. */
+@Composable
+private fun RosterList(roster: Roster, busy: Boolean, onTakeOff: (RosterPerson) -> Unit) {
+    val navigator = LocalNavigator.current
+    Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        val lead = "Roster" + roster.spots?.let { " · ${roster.spotsLeft ?: 0} of $it spots left" }.orEmpty()
+        Text(lead, style = MaterialTheme.typography.titleSmall)
+        if (roster.people.isEmpty()) MetaText("Nobody has answered for this date yet.")
+        EventAnswer.entries.forEach { answer ->
+            val people = roster.people.filter { it.answer == answer.key }
+            if (people.isNotEmpty()) {
+                MetaText("${answer.label} (${people.size})")
+                people.forEach { person ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            Modifier
+                                .weight(1f)
+                                .clickable(role = Role.Button) { navigator.person(person.id) }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Avatar(person.id, person.name, size = 26.dp)
+                            Text(person.name, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        if (roster.canManage && answer != EventAnswer.Cant) {
+                            LinkText("Take off", { onTakeOff(person) }, enabled = !busy)
+                        }
+                    }
                 }
             }
         }

@@ -24,6 +24,8 @@ data class EventTime(
     val skipped: Boolean = false,
     val going: Int = 0,
     val maybe: Int = 0,
+    /** Null: no limit. */
+    @SerialName("spots_left") val spotsLeft: Int? = null,
     @SerialName("my_answer") val myAnswer: String? = null,
     /** Who is coming: in an event's own page only. */
     val people: List<EventPerson> = emptyList(),
@@ -43,6 +45,8 @@ data class CommunityEvent(
     val repeats: String = "never",
     val until: String? = null,
     val cancelled: Boolean = false,
+    /** People each date needs; null, no limit. */
+    val spots: Int? = null,
     @SerialName("has_image") val hasImage: Boolean = false,
     @SerialName("image_is_ai") val imageIsAi: Boolean = false,
     @SerialName("is_demo") val isDemo: Boolean = false,
@@ -56,7 +60,53 @@ data class CommunityEvent(
     val point: GeoPoint? = null,
     val over: Boolean = false,
     val times: List<EventTime> = emptyList(),
+    /** The Help openings that link it, as the viewer may see them. */
+    val openings: List<EventOpening> = emptyList(),
 )
+
+@Serializable
+data class EventOpening(val id: String, val title: String = "", val type: String = "")
+
+/** Someone on a date's roster, with their answer: going, maybe or no. */
+@Serializable
+data class RosterPerson(
+    val id: String,
+    val name: String = "",
+    val answer: String = "",
+    @SerialName("answered_at") val answeredAt: String? = null,
+)
+
+/** A date's roster: for the event's organisers and that date's participants. */
+@Serializable
+data class Roster(
+    val day: String,
+    val spots: Int? = null,
+    @SerialName("spots_left") val spotsLeft: Int? = null,
+    @SerialName("can_manage") val canManage: Boolean = false,
+    val people: List<RosterPerson> = emptyList(),
+)
+
+/** What an opening shows of the event it links. */
+@Serializable
+data class EventBrief(
+    val id: String,
+    val title: String = "",
+    val cancelled: Boolean = false,
+    val spots: Int? = null,
+    val next: EventNext? = null,
+)
+
+@Serializable
+data class EventNext(
+    val day: String,
+    @SerialName("starts_at") val startsAt: String = "",
+    @SerialName("ends_at") val endsAt: String = "",
+    val going: Int = 0,
+    @SerialName("spots_left") val spotsLeft: Int? = null,
+)
+
+/** An edit of which event a Help opening links; a null [id] takes the link off. */
+data class EventLinkChange(val id: String?)
 
 @Serializable
 data class EventsPage(val events: List<CommunityEvent> = emptyList())

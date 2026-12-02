@@ -69,6 +69,7 @@ import com.krbavcic.logosphere.core.logic.Sharing
 import com.krbavcic.logosphere.core.logic.Kinds
 import com.krbavcic.logosphere.core.logic.Requirements
 import com.krbavcic.logosphere.ui.documents.ChecklistPicker
+import com.krbavcic.logosphere.ui.events.EventPicker
 import com.krbavcic.logosphere.ui.documents.DocumentPicker
 import com.krbavcic.logosphere.ui.common.RequirementsField
 import com.krbavcic.logosphere.ui.common.SharePicker
@@ -195,6 +196,7 @@ fun NewOpeningScreen(actingAsKind: CommunityKind? = null, actingAsId: String? = 
     var alsoIn by rememberSaveable { mutableStateOf(listOf<String>()) }
     var docs by rememberSaveable { mutableStateOf(listOf<String>()) }
     var checklistId by rememberSaveable { mutableStateOf<String?>(null) }
+    var eventId by rememberSaveable { mutableStateOf<String?>(null) }
     val simple = LocalSimple.current
 
     Scaffold(
@@ -313,6 +315,7 @@ fun NewOpeningScreen(actingAsKind: CommunityKind? = null, actingAsId: String? = 
                 )
                 if (!simple) DocumentPicker(docChoices, docs, { docs = it })
                 if (!simple) ChecklistPicker(checklistChoices, checklistId, { checklistId = it })
+                if (!simple && kind == Kinds.HELP) EventPicker(eventId, { eventId = it })
                 BannerField(picture, null, null, onPick = pickPicture, onTake = takePicture, label = "picture", isAi = pictureIsAi)
                 AiPictureButton("opening", title, description, onUse = { picture = it; pictureIsAi = true })
                 PrimaryAction(
@@ -335,6 +338,7 @@ fun NewOpeningScreen(actingAsKind: CommunityKind? = null, actingAsId: String? = 
                                 requirements = Requirements.parseLines(asks),
                                 documentIds = docs.filter { id -> docChoices.any { it.id == id } },
                                 checklistId = checklistId?.takeIf { id -> checklistChoices.any { it.id == id } },
+                                eventId = eventId.takeIf { kind == Kinds.HELP && !simple },
                                 alsoSphereIds = alsoIn.filter { id -> shareable.any { it.id == id } },
                             ),
                             picture,

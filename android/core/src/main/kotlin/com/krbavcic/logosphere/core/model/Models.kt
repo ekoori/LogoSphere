@@ -254,6 +254,10 @@ data class Opening(
     val checklist: Checklist? = null,
     /** Detail, for who may change it: its group's and project's checklists (no items). */
     @SerialName("attachable_checklists") val attachableChecklists: List<Checklist> = emptyList(),
+    /** Help only: the event it links. */
+    @SerialName("event_id") val eventId: String? = null,
+    /** Detail only: that event, its next date and spots left, if the viewer may see it. */
+    val event: EventBrief? = null,
     /** Spheres it's shared with beside its own: those the viewer is in (all, for who runs it). */
     @SerialName("shared_with") val sharedWith: List<GroupSummary> = emptyList(),
 ) {
@@ -291,6 +295,8 @@ data class NewOpening(
     val documentIds: List<String> = emptyList(),
     /** One checklist of the group it is posted as, or of its project. */
     val checklistId: String? = null,
+    /** Help only: an event the poster organises. */
+    val eventId: String? = null,
     /** Spheres to share it with beside its own. */
     val alsoSphereIds: List<String> = emptyList(),
 )

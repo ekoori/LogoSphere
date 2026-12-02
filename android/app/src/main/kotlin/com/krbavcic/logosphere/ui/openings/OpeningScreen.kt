@@ -50,6 +50,7 @@ import com.krbavcic.logosphere.core.logic.Dates
 import com.krbavcic.logosphere.core.logic.Membership
 import com.krbavcic.logosphere.core.logic.OpeningRules
 import com.krbavcic.logosphere.core.model.ChecklistChange
+import com.krbavcic.logosphere.core.model.EventLinkChange
 import com.krbavcic.logosphere.core.model.Acceptance
 import com.krbavcic.logosphere.core.model.Community
 import com.krbavcic.logosphere.core.model.CommunityKind
@@ -102,6 +103,8 @@ import com.krbavcic.logosphere.ui.common.RequirementsList
 import com.krbavcic.logosphere.ui.common.TickBoxes
 import com.krbavcic.logosphere.ui.common.ChecklistShown
 import com.krbavcic.logosphere.ui.documents.ChecklistPicker
+import com.krbavcic.logosphere.ui.events.EventPicker
+import com.krbavcic.logosphere.ui.events.LinkedEvent
 import com.krbavcic.logosphere.ui.common.TicksShown
 import com.krbavcic.logosphere.core.logic.Requirements
 import com.krbavcic.logosphere.core.model.AcceptanceTicks
@@ -220,6 +223,7 @@ class OpeningViewModel(private val app: AppContainer, private val id: String) : 
         asks: String,
         docs: List<String>,
         checklistId: String?,
+        eventId: String?,
         place: PlaceDraft?,
         onDone: () -> Unit,
     ) {
@@ -235,6 +239,8 @@ class OpeningViewModel(private val app: AppContainer, private val id: String) : 
         // Against those still there: a removed one drops out once the documents are changed.
         val docsChange = docs.takeIf { it.toSet() != was.documents.map { d -> d.id }.toSet() }
         val checklistChange = ChecklistChange(checklistId).takeIf { checklistId != was.checklist?.id }
+        // Only Help links an event; changing the kind away drops the link on the server.
+        val eventChange = EventLinkChange(eventId).takeIf { kind == Kinds.HELP && eventId != was.eventId }
         val sendTime = Kinds.timeToSend(kind, time)
         // Only what changed: an old opening that never said its kind keeps not saying it.
         val kindChange = if (kind != null && (kind != was.kind || sendTime != was.timeCommitment)) KindChange(kind, sendTime) else null
@@ -242,9 +248,11 @@ class OpeningViewModel(private val app: AppContainer, private val id: String) : 
             var latest = id
             try {
                 if (title.trim() != was.title || description != was.description.orEmpty() || kindChange != null ||
-                    requirementsChange != null || docsChange != null || checklistChange != null
+                    requirementsChange != null || docsChange != null || checklistChange != null || eventChange != null
                 ) {
-                    val result = app.api.editOpening(id, title, description, kindChange, requirementsChange, docsChange, checklistChange)
+                    val result = app.api.editOpening(
+                        id, title, description, kindChange, requirementsChange, docsChange, checklistChange, eventChange,
+                    )
                     if (result.versioned) result.service?.id?.let { latest = it }
                 }
                 if (place?.changed == true) app.api.savePlace(Places.OPENINGS, latest, place).id?.let { latest = it }
@@ -409,8 +417,8 @@ private fun OpeningContent(data: OpeningData, vm: OpeningViewModel, busy: Boolea
                     EditOpeningForm(
                         opening,
                         busy,
-                        onSave = { title, description, kind, time, asks, docs, checklistId, place ->
-                            vm.edit(title, description, kind, time, asks, docs, checklistId, place) { editing = false }
+                        onSave = { title, description, kind, time, asks, docs, checklistId, eventId, place ->
+                            vm.edit(title, description, kind, time, asks, docs, checklistId, eventId, place) { editing = false }
                         },
                         onCancel = { editing = false },
                     )
@@ -425,6 +433,7 @@ private fun OpeningContent(data: OpeningData, vm: OpeningViewModel, busy: Boolea
                         ChecklistShown(opening.checklist, { navigator.document(it) })
                     }
                     AttachedDocuments(opening.documents) { navigator.document(it) }
+                    LinkedEvent(opening.event, { navigator.event(it) })
                     ExactSpot(opening.point)
                     if (canManage && !cancelled) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -642,7 +651,7 @@ private fun ActionsCard(data: OpeningData, vm: OpeningViewModel, busy: Boolean, 
 private fun EditOpeningForm(
     opening: Opening,
     busy: Boolean,
-    onSave: (String, String, String?, String, String, List<String>, String?, PlaceDraft?) -> Unit,
+    onSave: (String, String, String?, String, String, List<String>, String?, String?, PlaceDraft?) -> Unit,
     onCancel: () -> Unit,
 ) {
     val api = LocalAppContainer.current.api
@@ -667,6 +676,7 @@ private fun EditOpeningForm(
     var asks by rememberSaveable(opening.id) { mutableStateOf(opening.requirements.joinToString("\n")) }
     var docs by rememberSaveable(opening.id) { mutableStateOf(opening.documents.map { it.id }) }
     var checklistId by rememberSaveable(opening.id) { mutableStateOf(opening.checklist?.id) }
+    var eventId by rememberSaveable(opening.id) { mutableStateOf(opening.eventId) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedTextField(
             value = title,
@@ -688,13 +698,14 @@ private fun EditOpeningForm(
         RequirementsField(asks, { asks = it })
         DocumentPicker(opening.attachableDocuments, docs, { docs = it })
         ChecklistPicker(opening.attachableChecklists, checklistId, { checklistId = it })
+        if (kind == Kinds.HELP) EventPicker(eventId, { eventId = it }, opening.event)
         if (placeLoaded || placeFailed) PlaceFields(place.takeIf { placeLoaded }, { place = it }, "Where")
         MetaText(
             "Once an exchange has come from this opening, saving keeps this version as it was and makes a new one.",
             maxLines = 3,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { onSave(title, description, kind, time, asks, docs, checklistId, place.takeIf { placeLoaded }) }, enabled = title.isNotBlank() && !busy) { Text("Save changes") }
+            Button(onClick = { onSave(title, description, kind, time, asks, docs, checklistId, eventId, place.takeIf { placeLoaded }) }, enabled = title.isNotBlank() && !busy) { Text("Save changes") }
             TextButton(onClick = onCancel, enabled = !busy) { Text("Cancel") }
         }
     }

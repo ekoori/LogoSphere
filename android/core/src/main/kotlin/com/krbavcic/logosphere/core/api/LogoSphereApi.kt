@@ -5,7 +5,9 @@ import com.krbavcic.logosphere.core.model.ChecklistItem
 import com.krbavcic.logosphere.core.model.ChecklistList
 import com.krbavcic.logosphere.core.model.ChecklistMade
 import com.krbavcic.logosphere.core.model.DocumentList
+import com.krbavcic.logosphere.core.model.EventLinkChange
 import com.krbavcic.logosphere.core.model.GroupTicks
+import com.krbavcic.logosphere.core.model.Roster
 import com.krbavcic.logosphere.core.model.DocumentRead
 import com.krbavcic.logosphere.core.model.AdminGroup
 import com.krbavcic.logosphere.core.model.AdminGroups
@@ -303,6 +305,13 @@ class LogoSphereApi(
             put("cancelled", cancelled)
         },
     )
+
+    /** A date's roster: for the event's organisers and that date's participants. */
+    suspend fun roster(id: String, day: String): Roster = get(url("/api/events/$id/roster") { addQueryParameter("day", day) })
+
+    /** Take someone off a date (the event's organisers); they are told. */
+    suspend fun removeFromDate(id: String, day: String, userId: String): Roster =
+        post("/api/events/$id/remove", buildJsonObject { put("day", day); put("user", userId) })
 
     suspend fun setEventImage(id: String, picture: Upload) {
         multipart<JsonElement>("/api/events/$id/image") { addPicture("image", picture) }
@@ -669,6 +678,7 @@ class LogoSphereApi(
                 put("document_ids", buildJsonArray { opening.documentIds.forEach { add(JsonPrimitive(it)) } })
             }
             opening.checklistId?.let { put("checklist_id", it) }
+            opening.eventId?.let { put("event_id", it) }
             if (opening.alsoSphereIds.isNotEmpty()) {
                 put("also_sphere_ids", buildJsonArray { opening.alsoSphereIds.forEach { add(JsonPrimitive(it)) } })
             }
@@ -690,6 +700,7 @@ class LogoSphereApi(
         requirements: List<String>? = null,
         documentIds: List<String>? = null,
         checklist: ChecklistChange? = null,
+        event: EventLinkChange? = null,
     ): OpeningEditResult = patch(
         "/api/openings/$id",
         buildJsonObject {
@@ -702,6 +713,7 @@ class LogoSphereApi(
             if (requirements != null) put("requirements", buildJsonArray { requirements.forEach { add(JsonPrimitive(it)) } })
             if (documentIds != null) put("document_ids", buildJsonArray { documentIds.forEach { add(JsonPrimitive(it)) } })
             if (checklist != null) put("checklist_id", checklist.id)
+            if (event != null) put("event_id", event.id)
         },
     )
 

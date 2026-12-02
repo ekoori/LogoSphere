@@ -1,6 +1,7 @@
 package com.krbavcic.logosphere.core.logic
 
 import com.krbavcic.logosphere.core.model.CommunityEvent
+import com.krbavcic.logosphere.core.model.EventNext
 import com.krbavcic.logosphere.core.model.EventTime
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
@@ -134,6 +135,29 @@ object Events {
     fun hasEnded(time: EventTime, now: Instant = Instant.now()): Boolean =
         Dates.parse(time.endsAt)?.let { !it.isAfter(now) } ?: false
 
+    /** "2 of 5 spots left", "Full", or null for a date with no limit. */
+    fun spotsText(spots: Int?, spotsLeft: Int?): String? = when {
+        spots == null || spotsLeft == null -> null
+        spotsLeft == 0 -> "Full"
+        else -> "$spotsLeft of $spots spots left"
+    }
+
+    /** Going is refused once a date is full, unless that is already the answer. */
+    fun isFull(spots: Int?, time: EventTime): Boolean = spots != null && time.spotsLeft == 0 && time.myAnswer != "going"
+
+    /** What an opening shows of its event's next date: when, on the reader's clock, and spots left if limited. */
+    fun nextText(
+        next: EventNext,
+        viewer: ZoneId = ZoneId.systemDefault(),
+        now: Instant = Instant.now(),
+        locale: Locale = Locale.getDefault(),
+    ): String {
+        val time = EventTime(day = next.day, startsAt = next.startsAt, endsAt = next.endsAt)
+        val told = whenText(time, viewer.id, viewer, now, locale).text.ifBlank { next.day }
+        val left = next.spotsLeft ?: return "Next: $told"
+        return "Next: $told · " + if (left == 0) "full" else "$left spots left"
+    }
+
     fun comingText(time: EventTime): String = listOfNotNull(
         "${time.going} going".takeIf { time.going > 0 },
         "${time.maybe} maybe".takeIf { time.maybe > 0 },
@@ -153,7 +177,12 @@ data class EventDraft(
     val repeats: String = Repeats.Never.key,
     val until: String? = null,
     val tz: String = "UTC",
+    /** People each date needs, as typed; blank, no limit. */
+    val spots: String = "",
 ) {
+    /** The number to send, or null for no limit. */
+    val spotsCount: Int? get() = spots.trim().toIntOrNull()
+
     val problem: String?
         get() {
             val first = Events.date(day)
@@ -162,6 +191,8 @@ data class EventDraft(
                 title.isBlank() -> "Give it a name."
                 first == null || Events.clock(clock) == null -> "Say which day and time it starts."
                 last != null && last.isBefore(first) -> "Its last date is before its first."
+                spots.isNotBlank() && (spotsCount == null || spotsCount!! !in 1..SPOTS_MOST) ->
+                    "Spots are a number from 1 to 10,000, or leave it empty for no limit."
                 else -> null
             }
         }
@@ -176,9 +207,12 @@ data class EventDraft(
         put("repeats", repeats)
         put("until", if (repeats == Repeats.Never.key) null else until)
         if (hostId != null) put("host_id", hostId)
+        put("spots", spotsCount)
     }
 
     companion object {
+        const val SPOTS_MOST = 10_000
+
         fun of(event: CommunityEvent) = EventDraft(
             title = event.title,
             description = event.description,
@@ -188,6 +222,7 @@ data class EventDraft(
             repeats = event.repeats,
             until = event.until,
             tz = event.tz,
+            spots = event.spots?.toString().orEmpty(),
         )
     }
 }
