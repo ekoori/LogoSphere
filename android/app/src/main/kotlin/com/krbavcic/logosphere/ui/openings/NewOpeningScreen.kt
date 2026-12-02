@@ -15,6 +15,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,6 +31,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.krbavcic.logosphere.AppContainer
 import com.krbavcic.logosphere.core.logic.Membership
+import com.krbavcic.logosphere.core.model.DocumentSummary
 import com.krbavcic.logosphere.core.model.Community
 import com.krbavcic.logosphere.core.model.CommunityKind
 import com.krbavcic.logosphere.core.model.NewOpening
@@ -65,6 +67,7 @@ import com.krbavcic.logosphere.core.logic.Places
 import com.krbavcic.logosphere.core.logic.Sharing
 import com.krbavcic.logosphere.core.logic.Kinds
 import com.krbavcic.logosphere.core.logic.Requirements
+import com.krbavcic.logosphere.ui.documents.DocumentPicker
 import com.krbavcic.logosphere.ui.common.RequirementsField
 import com.krbavcic.logosphere.ui.common.SharePicker
 import com.krbavcic.logosphere.ui.common.PlaceDraftSaver
@@ -188,6 +191,7 @@ fun NewOpeningScreen(actingAsKind: CommunityKind? = null, actingAsId: String? = 
     var time by rememberSaveable { mutableStateOf("") }
     var asks by rememberSaveable { mutableStateOf("") }
     var alsoIn by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var docs by rememberSaveable { mutableStateOf(listOf<String>()) }
     val simple = LocalSimple.current
 
     Scaffold(
@@ -202,6 +206,22 @@ fun NewOpeningScreen(actingAsKind: CommunityKind? = null, actingAsId: String? = 
             val sphere = places.spheres.firstOrNull { it.id == sphereId }
             // Projects of the chosen sphere; all open projects when none is chosen.
             val projects = places.projects.filter { sphereId == null || it.parentSphereId == sphereId }
+            // Documents it may attach: those of the group it's posted as (not a sphere: it has none) and of its project.
+            val docGroups = listOfNotNull(
+                places.actingAs?.takeIf { it.kind != CommunityKind.Sphere },
+                places.projects.firstOrNull { it.name == projectName },
+            ).distinctBy { it.id }
+            val docChoices by produceState(emptyList<DocumentSummary>(), docGroups.map { it.id }) {
+                value = docGroups.flatMap { group ->
+                    try {
+                        app.api.groupDocuments(group.id).documents.map { it.copy(groupName = group.name) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        emptyList()
+                    }
+                }
+            }
             val shareable = if (simple || sphere == null) emptyList()
                 else Sharing.choices(places.spheres, sphere.id, sphere.isDemo, app.session.user?.id)
             Column(
@@ -276,6 +296,7 @@ fun NewOpeningScreen(actingAsKind: CommunityKind? = null, actingAsId: String? = 
                     enabled = places.fixedProjectName == null,
                     onSelect = { projectName = it },
                 )
+                if (!simple) DocumentPicker(docChoices, docs, { docs = it })
                 BannerField(picture, null, null, onPick = pickPicture, onTake = takePicture, label = "picture", isAi = pictureIsAi)
                 AiPictureButton("opening", title, description, onUse = { picture = it; pictureIsAi = true })
                 PrimaryAction(
@@ -296,6 +317,7 @@ fun NewOpeningScreen(actingAsKind: CommunityKind? = null, actingAsId: String? = 
                                 kind = kind,
                                 timeCommitment = Kinds.timeToSend(kind, time),
                                 requirements = Requirements.parseLines(asks),
+                                documentIds = docs.filter { id -> docChoices.any { it.id == id } },
                                 alsoSphereIds = alsoIn.filter { id -> shareable.any { it.id == id } },
                             ),
                             picture,

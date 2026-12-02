@@ -242,6 +242,12 @@ data class Opening(
     val requirements: List<String> = emptyList(),
     /** Detail only: by accepter id, the ticks of the acceptances the viewer may confirm and the viewer's own. */
     @SerialName("acceptance_ticks") val acceptanceTicks: Map<String, AcceptanceTicks> = emptyMap(),
+    /** Its group's documents it attaches. */
+    @SerialName("document_ids") val documentIds: List<String> = emptyList(),
+    /** Detail only: the attached documents still there. */
+    val documents: List<DocumentSummary> = emptyList(),
+    /** Detail, for who may change it: what its group and project have to attach. */
+    @SerialName("attachable_documents") val attachableDocuments: List<DocumentSummary> = emptyList(),
     /** Spheres it's shared with beside its own: those the viewer is in (all, for who runs it). */
     @SerialName("shared_with") val sharedWith: List<GroupSummary> = emptyList(),
 ) {
@@ -275,6 +281,8 @@ data class NewOpening(
     val timeCommitment: String? = null,
     /** What whoever takes it up ticks first. */
     val requirements: List<String> = emptyList(),
+    /** Documents of the group it is posted as, or of its project. */
+    val documentIds: List<String> = emptyList(),
     /** Spheres to share it with beside its own. */
     val alsoSphereIds: List<String> = emptyList(),
 )

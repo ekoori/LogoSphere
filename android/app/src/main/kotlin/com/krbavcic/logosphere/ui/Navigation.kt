@@ -49,6 +49,9 @@ import kotlinx.serialization.Serializable
 @Serializable data object AdminRoute
 @Serializable data class InfoRoute(val page: String)
 
+/** One of an alliance's or project's documents ([version]: an older one), or a new one for [groupId]. */
+@Serializable data class DocumentRoute(val id: String? = null, val groupId: String? = null, val version: Int? = null)
+
 /** The bottom bar's destinations. */
 enum class Tab(val route: Any, val label: String) {
     Trail(TrailRoute, "Trail"),
@@ -135,6 +138,10 @@ class Navigator(
     fun admin() = controller.navigate(AdminRoute)
 
     fun info(page: InfoPage) = controller.navigate(InfoRoute(page.name))
+
+    fun document(id: String, version: Int? = null) = controller.navigate(DocumentRoute(id = id, version = version))
+
+    fun newDocument(groupId: String) = controller.navigate(DocumentRoute(groupId = groupId))
 
     /** This screen gives way to another (a new version of an opening, a group just started). */
     fun replace(open: Navigator.() -> Unit) {

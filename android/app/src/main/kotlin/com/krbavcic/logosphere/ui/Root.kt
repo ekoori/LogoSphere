@@ -64,6 +64,8 @@ import com.krbavcic.logosphere.ui.communities.CommunitiesScreen
 import com.krbavcic.logosphere.ui.communities.CommunityScreen
 import com.krbavcic.logosphere.ui.communities.ManageCommunityScreen
 import com.krbavcic.logosphere.ui.communities.NewCommunityScreen
+import com.krbavcic.logosphere.ui.documents.DocumentScreen
+import com.krbavcic.logosphere.ui.documents.NewDocumentScreen
 import com.krbavcic.logosphere.ui.events.EditEventScreen
 import com.krbavcic.logosphere.ui.events.EventScreen
 import com.krbavcic.logosphere.ui.events.EventsScreen
@@ -278,6 +280,13 @@ fun LogoSphereRoot() {
                     }
                     composable<AdminRoute> { AdminScreen() }
                     composable<InfoRoute> { InfoScreen(InfoPage.valueOf(it.toRoute<InfoRoute>().page)) }
+                    composable<DocumentRoute> {
+                        val route = it.toRoute<DocumentRoute>()
+                        when {
+                            route.id != null -> DocumentScreen(route.id, route.version)
+                            route.groupId != null -> NewDocumentScreen(route.groupId)
+                        }
+                    }
                 }
             }
         }

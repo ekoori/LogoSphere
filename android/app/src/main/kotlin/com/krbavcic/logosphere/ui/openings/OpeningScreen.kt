@@ -95,6 +95,8 @@ import com.krbavcic.logosphere.core.logic.Sharing
 import com.krbavcic.logosphere.core.model.GroupSummary
 import com.krbavcic.logosphere.ui.common.TimeLine
 import com.krbavcic.logosphere.ui.common.RequirementsField
+import com.krbavcic.logosphere.ui.documents.AttachedDocuments
+import com.krbavcic.logosphere.ui.documents.DocumentPicker
 import com.krbavcic.logosphere.ui.common.RequirementsList
 import com.krbavcic.logosphere.ui.common.TickBoxes
 import com.krbavcic.logosphere.ui.common.TicksShown
@@ -213,6 +215,7 @@ class OpeningViewModel(private val app: AppContainer, private val id: String) : 
         kind: String?,
         time: String,
         asks: String,
+        docs: List<String>,
         place: PlaceDraft?,
         onDone: () -> Unit,
     ) {
@@ -225,6 +228,8 @@ class OpeningViewModel(private val app: AppContainer, private val id: String) : 
         Requirements.problem(requirements)?.let { return say(it) }
         val was = current?.opening ?: return
         val requirementsChange = requirements.takeIf { it != was.requirements }
+        // Against those still there: a removed one drops out once the documents are changed.
+        val docsChange = docs.takeIf { it.toSet() != was.documents.map { d -> d.id }.toSet() }
         val sendTime = Kinds.timeToSend(kind, time)
         // Only what changed: an old opening that never said its kind keeps not saying it.
         val kindChange = if (kind != null && (kind != was.kind || sendTime != was.timeCommitment)) KindChange(kind, sendTime) else null
@@ -232,9 +237,9 @@ class OpeningViewModel(private val app: AppContainer, private val id: String) : 
             var latest = id
             try {
                 if (title.trim() != was.title || description != was.description.orEmpty() || kindChange != null ||
-                    requirementsChange != null
+                    requirementsChange != null || docsChange != null
                 ) {
-                    val result = app.api.editOpening(id, title, description, kindChange, requirementsChange)
+                    val result = app.api.editOpening(id, title, description, kindChange, requirementsChange, docsChange)
                     if (result.versioned) result.service?.id?.let { latest = it }
                 }
                 if (place?.changed == true) app.api.savePlace(Places.OPENINGS, latest, place).id?.let { latest = it }
@@ -399,8 +404,8 @@ private fun OpeningContent(data: OpeningData, vm: OpeningViewModel, busy: Boolea
                     EditOpeningForm(
                         opening,
                         busy,
-                        onSave = { title, description, kind, time, asks, place ->
-                            vm.edit(title, description, kind, time, asks, place) { editing = false }
+                        onSave = { title, description, kind, time, asks, docs, place ->
+                            vm.edit(title, description, kind, time, asks, docs, place) { editing = false }
                         },
                         onCancel = { editing = false },
                     )
@@ -411,6 +416,7 @@ private fun OpeningContent(data: OpeningData, vm: OpeningViewModel, busy: Boolea
                     }
                     // Whoever may take it up ticks them by the Accept button instead.
                     if (!OpeningRules.canAccept(opening, me)) RequirementsList(opening.requirements)
+                    AttachedDocuments(opening.documents) { navigator.document(it) }
                     ExactSpot(opening.point)
                     if (canManage && !cancelled) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -622,7 +628,7 @@ private fun ActionsCard(data: OpeningData, vm: OpeningViewModel, busy: Boolean, 
 private fun EditOpeningForm(
     opening: Opening,
     busy: Boolean,
-    onSave: (String, String, String?, String, String, PlaceDraft?) -> Unit,
+    onSave: (String, String, String?, String, String, List<String>, PlaceDraft?) -> Unit,
     onCancel: () -> Unit,
 ) {
     val api = LocalAppContainer.current.api
@@ -645,6 +651,7 @@ private fun EditOpeningForm(
     var kind by rememberSaveable(opening.id) { mutableStateOf(opening.kind) }
     var time by rememberSaveable(opening.id) { mutableStateOf(opening.timeCommitment.orEmpty()) }
     var asks by rememberSaveable(opening.id) { mutableStateOf(opening.requirements.joinToString("\n")) }
+    var docs by rememberSaveable(opening.id) { mutableStateOf(opening.documents.map { it.id }) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedTextField(
             value = title,
@@ -664,13 +671,14 @@ private fun EditOpeningForm(
         KindChooser(opening.isOffer, kind, { kind = it })
         if (kind == Kinds.HELP) TimeField(time, { time = it })
         RequirementsField(asks, { asks = it })
+        DocumentPicker(opening.attachableDocuments, docs, { docs = it })
         if (placeLoaded || placeFailed) PlaceFields(place.takeIf { placeLoaded }, { place = it }, "Where")
         MetaText(
             "Once an exchange has come from this opening, saving keeps this version as it was and makes a new one.",
             maxLines = 3,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { onSave(title, description, kind, time, asks, place.takeIf { placeLoaded }) }, enabled = title.isNotBlank() && !busy) { Text("Save changes") }
+            Button(onClick = { onSave(title, description, kind, time, asks, docs, place.takeIf { placeLoaded }) }, enabled = title.isNotBlank() && !busy) { Text("Save changes") }
             TextButton(onClick = onCancel, enabled = !busy) { Text("Cancel") }
         }
     }

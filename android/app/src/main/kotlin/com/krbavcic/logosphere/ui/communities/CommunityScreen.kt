@@ -39,6 +39,7 @@ import com.krbavcic.logosphere.AppContainer
 import com.krbavcic.logosphere.core.logic.Membership
 import com.krbavcic.logosphere.core.logic.Sharing
 import com.krbavcic.logosphere.core.logic.Tabs
+import com.krbavcic.logosphere.core.model.DocumentList
 import com.krbavcic.logosphere.core.model.Community
 import com.krbavcic.logosphere.core.model.CommunityKind
 import com.krbavcic.logosphere.core.model.Exchange
@@ -102,6 +103,8 @@ data class CommunityData(
     /** For who is in it. Null when that didn't load. */
     val news: Announcements? = null,
     val events: List<CommunityEvent>? = null,
+    /** An alliance's or project's documents. Null for a sphere, or when they didn't load. */
+    val documents: DocumentList? = null,
 )
 
 class CommunityViewModel(
@@ -143,6 +146,9 @@ class CommunityViewModel(
         val inGroup = Membership.isMember(community, viewerId) || Membership.canManage(community, viewerId, isPlatformAdmin)
         val news = async { if (inGroup) runCatching { app.api.announcements(id) }.getOrNull() else null }
         val events = async { if (inGroup) runCatching { app.api.events(id) }.getOrNull() else null }
+        val documents = async {
+            if (kind == CommunityKind.Sphere) null else runCatching { app.api.groupDocuments(id) }.getOrNull()
+        }
 
         val projectNames = projects.map { it.name }.toSet()
         val related = openings.await().filter {
@@ -153,7 +159,7 @@ class CommunityViewModel(
         }
         CommunityData(
             community, true, trail.await(), related, alliances, projects, ownerAlliance,
-            inGroup = inGroup, news = news.await(), events = events.await(),
+            inGroup = inGroup, news = news.await(), events = events.await(), documents = documents.await(),
         )
     }
 
@@ -526,9 +532,39 @@ private fun Charter(data: CommunityData, modifier: Modifier = Modifier, onEdit: 
                 GroupRow(CommunityKind.Project, ref.name ?: "Project") { navigator.community(CommunityKind.Project, ref.id) }
             }
         }
-        if (onEdit == null && c.valueCards.isEmpty() && c.values.isEmpty() && data.alliances.isEmpty() && projects.isEmpty()) {
+        val documents = data.documents
+        if (documents != null && (documents.documents.isNotEmpty() || documents.canManage)) {
+            SectionHeading("Documents") {
+                if (documents.canManage) TextButton(onClick = { navigator.newDocument(c.id) }) { Text("+ Write a document") }
+            }
+            documents.documents.forEach { doc ->
+                DocumentRow(doc.title) { navigator.document(doc.id) }
+            }
+            if (documents.documents.isEmpty()) {
+                MetaText("Write down what people should read before they help: a safety note, how a day runs.", maxLines = 2)
+            }
+        }
+        if (onEdit == null && c.valueCards.isEmpty() && c.values.isEmpty() && data.alliances.isEmpty() && projects.isEmpty() &&
+            documents?.documents.isNullOrEmpty()
+        ) {
             EmptyNote("No charter written yet.")
         }
+    }
+}
+
+@Composable
+private fun DocumentRow(title: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("📄", modifier = Modifier.width(32.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+        Text("→", color = MaterialTheme.colorScheme.tertiary)
     }
 }
 

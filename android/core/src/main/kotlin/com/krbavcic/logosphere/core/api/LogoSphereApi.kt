@@ -1,5 +1,7 @@
 package com.krbavcic.logosphere.core.api
 
+import com.krbavcic.logosphere.core.model.DocumentList
+import com.krbavcic.logosphere.core.model.DocumentRead
 import com.krbavcic.logosphere.core.model.AdminGroup
 import com.krbavcic.logosphere.core.model.AdminGroups
 import com.krbavcic.logosphere.core.model.AdminOpening
@@ -314,6 +316,24 @@ class LogoSphereApi(
         delete<JsonElement>("/api/announcements/$groupId/$id")
     }
 
+    /** An alliance's or project's documents; a sphere has none. */
+    suspend fun groupDocuments(groupId: String): DocumentList = get("/api/groups/$groupId/documents")
+
+    /** One document, its words as blocks; [version]: an older one. */
+    suspend fun document(id: String, version: Int? = null): DocumentRead =
+        get(url("/api/documents/$id") { version?.let { addQueryParameter("version", it.toString()) } })
+
+    suspend fun createDocument(groupId: String, title: String, body: String): DocumentRead =
+        post("/api/groups/$groupId/documents", buildJsonObject { put("title", title); put("body", body) })
+
+    /** Every save is a new version. */
+    suspend fun editDocument(id: String, title: String, body: String): DocumentRead =
+        patch("/api/documents/$id", buildJsonObject { put("title", title); put("body", body) })
+
+    suspend fun removeDocument(id: String) {
+        delete<JsonElement>("/api/documents/$id")
+    }
+
     suspend fun invites(): List<Invite> = get("/api/invites")
 
     /** A new link: into [groupId], or just to LogoSphere. */
@@ -611,6 +631,9 @@ class LogoSphereApi(
             if (opening.requirements.isNotEmpty()) {
                 put("requirements", buildJsonArray { opening.requirements.forEach { add(JsonPrimitive(it)) } })
             }
+            if (opening.documentIds.isNotEmpty()) {
+                put("document_ids", buildJsonArray { opening.documentIds.forEach { add(JsonPrimitive(it)) } })
+            }
             if (opening.alsoSphereIds.isNotEmpty()) {
                 put("also_sphere_ids", buildJsonArray { opening.alsoSphereIds.forEach { add(JsonPrimitive(it)) } })
             }
@@ -623,13 +646,14 @@ class LogoSphereApi(
      * Title, description and, when [kind] is given, what it is about and its time. Once an exchange links
      * to the opening, this makes a new version.
      */
-    /** [kind] and [requirements]: sent only when they changed. */
+    /** [kind], [requirements] and [documentIds]: sent only when they changed. */
     suspend fun editOpening(
         id: String,
         title: String,
         description: String,
         kind: KindChange? = null,
         requirements: List<String>? = null,
+        documentIds: List<String>? = null,
     ): OpeningEditResult = patch(
         "/api/openings/$id",
         buildJsonObject {
@@ -640,6 +664,7 @@ class LogoSphereApi(
                 put("time_commitment", kind.timeCommitment)
             }
             if (requirements != null) put("requirements", buildJsonArray { requirements.forEach { add(JsonPrimitive(it)) } })
+            if (documentIds != null) put("document_ids", buildJsonArray { documentIds.forEach { add(JsonPrimitive(it)) } })
         },
     )
 
