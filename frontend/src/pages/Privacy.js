@@ -5,7 +5,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import DocPage from '../components/DocPage';
 
-export const PRIVACY_UPDATED = '25 November 2026';
+export const PRIVACY_UPDATED = '3 December 2026';
 
 const sections = [
     {
@@ -69,6 +69,17 @@ const sections = [
                             date. Announcements you write. For an invitation link, a one-way hash of it, who made it and who
                             joined with it, for two weeks. If someone signs up with one, that hash waits with their name
                             and address until they finish.
+                        </dd>
+                    </div>
+                    <div>
+                        <dt>Volunteering</dt>
+                        <dd>
+                            What an opening asks before it is taken up, and the documents and checklists a project or
+                            alliance writes, with their earlier versions. When you take up an opening, which items you
+                            ticked: their words and, for a document, which version you read. On an event, how many spots a
+                            date has, and check-ins &mdash; yours and an organiser&rsquo;s &mdash; with when they were made.
+                            Which event reminders went to you, so none goes twice. No uploaded proof, and no totals of hours
+                            or dates.
                         </dd>
                     </div>
                     <div>
@@ -141,6 +152,16 @@ const sections = [
                     <li>
                         <strong>An event</strong>, with who is coming, is seen by the members of its sphere, or by every
                         signed-in member when it is for everyone.
+                    </li>
+                    <li>
+                        <strong>A date&rsquo;s roster</strong> &mdash; everyone&rsquo;s answer, and who checked in &mdash; is
+                        seen by the event&rsquo;s organisers and by that date&rsquo;s participants: whoever said going or
+                        maybe, or checked in. Everyone else who can see the event sees only how many are coming.
+                    </li>
+                    <li>
+                        <strong>Your ticks</strong> when you take up an opening are seen by you, by whoever posted it, and,
+                        for a group&rsquo;s checklist, by that group&rsquo;s managers. <strong>A group&rsquo;s documents and
+                        checklists</strong> are read by whoever may see the group.
                     </li>
                     <li>
                         <strong>An announcement</strong> is read by the group&rsquo;s members, and for an alliance or project
@@ -275,7 +296,8 @@ const sections = [
                     part in stay, under your name, because they're part of the other person's record too. So do the messages
                     you sent, for the person who got them, without your name; and reports, as the safety record. A
                     group&rsquo;s events and announcements stay with it, without your name. Your events for everyone are
-                    cancelled, keeping only their name and time; your replies to events and your invitation links go.
+                    cancelled, keeping only their name and time; your replies to events, check-ins, ticks and invitation links go,
+                    so a roster or an exchange then no longer shows them.
                 </p>
                 <p>Backup copies of the database may hold your data for a while longer before they're replaced.</p>
             </>
@@ -325,6 +347,7 @@ export default function Privacy() {
                 'Your group sees what happens in your group; your email stays private.',
                 'Your spot on the map is never shown to other members.',
                 'Notification emails are off until you switch them on.',
+                'A roster and your ticks are seen only by the organisers and those taking part.',
                 'AI personas live only in the labelled demo spheres.',
                 'AI help runs only when you press its button, and gets only what you typed there.',
                 'Download everything we hold about you, or delete your account, yourself.',

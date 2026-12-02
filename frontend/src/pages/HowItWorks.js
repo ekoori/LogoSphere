@@ -60,8 +60,9 @@ const TERMS = [
     { term: 'Governance', gloss: 'How your group decides: anyone can propose a change, everyone can vote — or lend their vote to someone they trust.' },
     { term: 'Acknowledgement', gloss: 'A few public words of thanks on anyone’s trail, with value cards if you like. The trail’s owner can highlight them.' },
     { term: 'Meaning Graph', gloss: 'Everyone’s value cards as a map. Cards sit closer when they attend to the same things, and each link shows why.' },
-    { term: 'To lend, to borrow', gloss: 'An opening for something that comes back. You finish the exchange once it’s home.' },
-    { term: 'Events & announcements', gloss: 'What’s on, once or repeating, with who’s coming; and a short word from a group’s managers to its members.' },
+    { term: 'Help, give, lend', gloss: 'What kind an opening is: time and help (with roughly how long it takes), a thing to give, or a thing to lend. A lent thing’s exchange finishes once it’s home.' },
+    { term: 'Requirements & checklists', gloss: 'What an opening asks of whoever takes it up — “18 or older”, “bring gloves” — and a project’s or alliance’s own checklists and documents. You tick them as you accept: your word, not a check.' },
+    { term: 'Events & announcements', gloss: 'What’s on, once or repeating, with who’s coming, spots for each date, a roster and checking in; and a short word from a group’s managers to its members.' },
     { term: 'Near you', gloss: 'Say where you are, as roughly as you like, and see what’s near as rough distances. Others find you only if you allow it.' },
     { term: 'Messages', gloss: 'Private, between two people. You can block and report. AI personas answer, and AI writes what they say.' },
     { term: 'Invitation', gloss: 'A link you share yourself, to LogoSphere or straight into a group. It works for two weeks.' },
@@ -103,6 +104,10 @@ const FAQ = [
     {
         q: 'What are the demo spheres, and who are the “AI personas”?',
         a: 'Practice spaces where you can try everything before bringing your group. Most of their members are AI characters with famous names playing everyday neighbours — every one is labelled “AI persona”, and nothing in a demo sphere is real. You can message them too: AI writes their answers.',
+    },
+    {
+        q: 'Does LogoSphere check volunteers?',
+        a: 'No. When you take up an opening you tick what it asks, and a tick is your own word: LogoSphere verifies nothing and asks for no proof. A group that must screen people — working with children, aged care — still does its own checks, as the law asks of it.',
     },
     {
         q: 'Is there a phone app?',
@@ -305,6 +310,33 @@ const HowItWorks = () => {
                             <li>Anyone can propose a change — who can join, how decisions pass — or put a question to the group.</li>
                             <li>Everyone votes, or lends their vote to someone they trust; voting yourself always counts first.</li>
                             <li>When a policy proposal passes, LogoSphere applies it. No minutes to chase.</li>
+                        </ul>
+                    </div>
+                </div>
+            </section>
+
+            {/* ── Volunteering ──────────────────────────────────────────────── */}
+            <section className="hiw-section ts-rise" style={{ '--i': 5 }}>
+                <div className="hiw-section-head">
+                    <span className="hiw-kicker">For groups that need volunteers</span>
+                    <h2>Rosters without the timesheets</h2>
+                </div>
+
+                <div className="hiw-benefit-columns">
+                    <div className="hiw-benefit-col">
+                        <h3>Before someone says yes</h3>
+                        <ul>
+                            <li>An opening says whether it’s help, a thing to give or a thing to lend — and for help, roughly how much time: “about 2 h a week”.</li>
+                            <li>It can ask a few things first — “18 or older”, “bring gloves” — and carry a project’s checklist and its written guides.</li>
+                            <li>Whoever takes it up ticks each one; the group’s managers see the ticks. A tick is the person’s word, not a check.</li>
+                        </ul>
+                    </div>
+                    <div className="hiw-benefit-col">
+                        <h3>On the day</h3>
+                        <ul>
+                            <li>An event can have spots for each date; once it’s full, people can still say maybe.</li>
+                            <li>Organisers and that date’s people see the roster. Both sides check in: “I’m here”, and the organiser’s “came”.</li>
+                            <li>Those going hear about it a day before and two hours before. No clocking on, no hour totals, no leaderboard.</li>
                         </ul>
                     </div>
                 </div>

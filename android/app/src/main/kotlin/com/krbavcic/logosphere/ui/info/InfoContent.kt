@@ -250,8 +250,9 @@ object InfoContent {
                 "Governance" to "How your group decides: anyone can propose a change, everyone can vote — or lend their vote to someone they trust.",
                 "Acknowledgement" to "A few public words of thanks on anyone’s trail, with value cards if you like. The trail’s owner can highlight them.",
                 "Meaning Graph" to "Everyone’s value cards as a map. Cards sit closer when they attend to the same things, and each link shows why.",
-                "To lend, to borrow" to "An opening for something that comes back. You finish the exchange once it’s home.",
-                "Events & announcements" to "What’s on, once or repeating, with who’s coming; and a short word from a group’s managers to its members.",
+                "Help, give, lend" to "What kind an opening is: time and help (with roughly how long it takes), a thing to give, or a thing to lend. A lent thing’s exchange finishes once it’s home.",
+                "Requirements & checklists" to "What an opening asks of whoever takes it up — “18 or older”, “bring gloves” — and a project’s or alliance’s own checklists and documents. You tick them as you accept: your word, not a check.",
+                "Events & announcements" to "What’s on, once or repeating, with who’s coming, spots for each date, a roster and checking in; and a short word from a group’s managers to its members.",
                 "Near you" to "Say where you are, as roughly as you like, and see what’s near as rough distances. Others find you only if you allow it.",
                 "Messages" to "Private, between two people. You can block and report. AI personas answer, and AI writes what they say.",
                 "Invitation" to "A link you share yourself, to LogoSphere or straight into a group. It works for two weeks.",
@@ -273,6 +274,23 @@ object InfoContent {
                 "Anyone can propose a change — who can join, how decisions pass — or put a question to the group.",
                 "Everyone votes, or lends their vote to someone they trust; voting yourself always counts first.",
                 "When a policy proposal passes, LogoSphere applies it. No minutes to chase.",
+            ),
+        ),
+        Block.Heading("Rosters without the timesheets"),
+        Block.Para("Before someone says yes"),
+        Block.Bullets(
+            listOf(
+                "An opening says whether it’s help, a thing to give or a thing to lend — and for help, roughly how much time: “about 2 h a week”.",
+                "It can ask a few things first — “18 or older”, “bring gloves” — and carry a project’s checklist and its written guides.",
+                "Whoever takes it up ticks each one; the group’s managers see the ticks. A tick is the person’s word, not a check.",
+            ),
+        ),
+        Block.Para("On the day"),
+        Block.Bullets(
+            listOf(
+                "An event can have spots for each date; once it’s full, people can still say maybe.",
+                "Organisers and that date’s people see the roster. Both sides check in: “I’m here”, and the organiser’s “came”.",
+                "Those going hear about it a day before and two hours before. No clocking on, no hour totals, no leaderboard.",
             ),
         ),
         Block.Heading("What you actually get out of it"),
@@ -314,6 +332,7 @@ object InfoContent {
                 "Will it email me?" to "Only what your account needs, like a password link, and the notifications you choose to get by email. Those are all off until you turn them on. Our email comes from no-reply@logosphere.earth.",
                 "What if I just want to watch for now?" to "That’s completely fine. You can see what’s being offered and needed before you ever post anything yourself.",
                 "What are the demo spheres, and who are the “AI personas”?" to "Practice spaces where you can try everything before bringing your group. Most of their members are AI characters with famous names playing everyday neighbours — every one is labelled “AI persona”, and nothing in a demo sphere is real. You can message them too: AI writes their answers.",
+                "Does LogoSphere check volunteers?" to "No. When you take up an opening you tick what it asks, and a tick is your own word: LogoSphere verifies nothing and asks for no proof. A group that must screen people — working with children, aged care — still does its own checks, as the law asks of it.",
                 "Is there a phone app?" to "Yes — this Android app does nearly everything the website does (invitation links open on the website). On other phones, the website works in your browser.",
                 "Can I leave a group, or delete my account?" to "Any time. Leave a group from its page; download your data or delete your account on the Me tab, under Password, email, data & account.",
                 "Isn’t this just one more app to manage?" to "It’s meant to replace the digging-through-the-group-chat step, not add to it — one place where who-needs-what and who’s-already-helping actually lives.",
@@ -369,13 +388,14 @@ object InfoContent {
         Block.Eyebrow("Privacy"),
         Block.Title("What we keep, and why"),
         Block.Lead("LogoSphere keeps what it needs to remember the help your group gives and receives — and nothing to sell, track or advertise with."),
-        Block.Updated("Last updated 25 November 2026"),
+        Block.Updated("Last updated 3 December 2026"),
         Block.Glance(
             listOf(
                 "No ads, no analytics, no tracking — and we never sell your data.",
                 "Your group sees what happens in your group; your email stays private.",
                 "Your spot on the map is never shown to other members.",
                 "Notification emails are off until you switch them on.",
+                "A roster and your ticks are seen only by the organisers and those taking part.",
                 "AI personas live only in the labelled demo spheres.",
                 "AI help runs only when you press its button, and gets only what you typed there.",
                 "Download everything we hold about you, or delete your account, yourself.",
@@ -390,6 +410,7 @@ object InfoContent {
                 "Places" to "The words you use for a place and, if you put it on the map, a point no more exact than you chose: a pin is rounded before it leaves your phone. For yourself we also keep whether members nearby may find you. That is off unless you switch it on.",
                 "Email" to "Whether you confirmed your address, and which notifications you chose to get by email. When someone starts to join, their name and address for up to a day, until the emailed link is used. To prevent misuse, we count emails and requests for up to a day, without storing the address or the connection they count.",
                 "Events, announcements and invitations" to "Events you put on, with their pictures and places, and whether you said you would come to which date. Announcements you write. For an invitation link, a one-way hash of it, who made it and who joined with it, for two weeks. If someone signs up with one, that hash waits with their name and address until they finish.",
+                "Volunteering" to "What an opening asks before it is taken up, and the documents and checklists a project or alliance writes, with their earlier versions. When you take up an opening, which items you ticked: their words and, for a document, which version you read. On an event, how many spots a date has, and check-ins — yours and an organiser’s — with when they were made. Which event reminders went to you, so none goes twice. No uploaded proof, and no totals of hours or dates.",
                 "Messages, blocks and reports" to "Messages you send and get, whom you blocked, and the reports you make with a copy of what you reported. A problem you report from the flag keeps the screen you were on and your app and Android version.",
                 "Your choices on the Meaning Graph and in Settings" to "Which pairs of value cards you judged close or not (others see only totals, from two people up), and whether you use Simple or Advanced.",
                 "AI help" to "That you used it, for two days, to keep to daily limits. Not what you typed. For each picture it draws we keep a fingerprint and a tiny thumbnail, so AI pictures can be labelled.",
@@ -410,6 +431,8 @@ object InfoContent {
                 "An opening you share with other spheres shows there with your name, the sphere it comes from and how many liked it. It doesn’t show that sphere’s other people. Its exchanges are seen in its own sphere and by both sides.",
                 "Whom you follow isn’t shown to others, though each person is told when you start following them. The activity of people you follow, and whom you both know, show you only what you could open anyway.",
                 "An event, with who is coming, is seen by the members of its sphere, or by every signed-in member when it is for everyone.",
+                "A date’s roster — everyone’s answer, and who checked in — is seen by the event’s organisers and by that date’s participants: whoever said going or maybe, or checked in. Everyone else who can see the event sees only how many are coming.",
+                "Your ticks when you take up an opening are seen by you, by whoever posted it, and, for a group’s checklist, by that group’s managers. A group’s documents and checklists are read by whoever may see the group.",
                 "An announcement is read by the group’s members, and for an alliance or project by the rest of its sphere. Its notification never has the words.",
                 "An invitation link shows your name, and the group’s, to whoever holds it. You’re told who joined with it.",
                 "A message is for the two people in it. Writing to everyone who responded to an opening sends each their own, so they don’t learn who else responded. A message to an AI persona is read by AI to write the persona’s answer, so it goes to Anthropic. Messages between people never go to an AI provider.",
@@ -472,7 +495,7 @@ object InfoContent {
                 "your name, because they’re part of the other person’s record too. So do the messages you sent, for the person " +
                 "who got them, without your name; and reports, as the safety record. A group’s events and announcements stay " +
                 "with it, without your name. Your events for everyone are cancelled, keeping only their name and time; your " +
-                "replies to events and your invitation links go.",
+                "replies to events, check-ins, ticks and invitation links go, so a roster or an exchange then no longer shows them.",
         ),
         Block.Para("Backup copies of the database may hold your data for a while longer before they’re replaced."),
         Block.Heading("Your choices", "08"),
@@ -541,13 +564,14 @@ object InfoContent {
         Block.Eyebrow("Terms of service"),
         Block.Title("The terms, in plain words"),
         Block.Lead("What you can expect from LogoSphere, and what LogoSphere and its members expect of you."),
-        Block.Updated("Last updated 26 November 2026"),
+        Block.Updated("Last updated 3 December 2026"),
         Block.Glance(
             listOf(
                 "Help here is a gift: nothing is bought or sold.",
                 "What you post stays yours; your group gets to see it.",
                 "Be honest, be kind, respect privacy, be yourself.",
                 "Outside the demo spheres, evidence mustn’t be AI-made.",
+                "A tick is your own word, not a check: a group that must screen people still does that itself.",
                 "You can block and report.",
                 "Demo spheres are practice: their AI personas are labelled, and not the real people.",
             ),
@@ -614,7 +638,22 @@ object InfoContent {
                 "can keep it running, LogoSphere shows them what happens in every group, but not your point on the map, and of " +
                 "private messages only what was reported. They act for the good of the community, not to take sides in a group’s own decisions.",
         ),
-        Block.Heading("Demo spheres and AI personas", "07"),
+        Block.Heading("Requirements, ticks and check-ins", "07"),
+        Block.Para(
+            "An opening can ask things of whoever takes it up — “18 or older”, “I’ve read the safety notes” — and you tick " +
+                "them as you accept. A tick is your own word, not a check. LogoSphere verifies nothing and asks for no proof, " +
+                "so tick only what is true.",
+        ),
+        Block.Para(
+            "A group that must screen people — for work with children or in aged care, say — still does that itself, as the " +
+                "law asks of it. A ticked list doesn’t replace a police check or a working with children check. A project’s " +
+                "or alliance’s managers answer for the documents and checklists they write.",
+        ),
+        Block.Para(
+            "Checking in at an event says who came, by their own word and an organiser’s. It is the group’s record of the " +
+                "day, not a timesheet: LogoSphere never adds up hours.",
+        ),
+        Block.Heading("Demo spheres and AI personas", "08"),
         Block.Para(
             "The demo spheres are clearly labelled practice spaces. Most of their members are AI personas: characters with famous " +
                 "names, playing everyday neighbours, written by AI. They are not the real people, nothing they say is an " +
@@ -622,12 +661,12 @@ object InfoContent {
                 "messages too, and AI writes those answers.",
         ),
         Block.Para("What you post in a demo sphere, and what you write to a persona, is processed by AI services to write the personas’ replies — see the privacy policy."),
-        Block.Heading("Leaving", "08"),
+        Block.Heading("Leaving", "09"),
         Block.Para(
             "You can leave any group from its page, and delete your account yourself, any time. We may close an account that " +
                 "seriously or repeatedly breaks these terms; where we can, we’ll tell you why first.",
         ),
-        Block.Heading("What we can and can’t promise", "09"),
+        Block.Heading("What we can and can’t promise", "10"),
         Block.Para(
             "LogoSphere is run by a small, volunteer-built project. We work to keep it running and your data safe, but we provide " +
                 "it as it is, without guarantees that it will always be available, free of mistakes, or suitable for any " +
@@ -638,12 +677,12 @@ object InfoContent {
                 "themselves, on LogoSphere or off it. Nothing in these terms takes away rights that the law where you live gives " +
                 "you and that can’t be signed away.",
         ),
-        Block.Heading("Changes to these terms", "10"),
+        Block.Heading("Changes to these terms", "11"),
         Block.Para(
             "If we change these terms, we’ll update this page and its date, and for changes that matter we’ll tell members in " +
                 "LogoSphere before they take effect. Using LogoSphere after that means you accept the new terms.",
         ),
-        Block.Heading("Questions", "11"),
+        Block.Heading("Questions", "12"),
         Block.Para("Write to support@logosphere.earth."),
         Block.Link("Read the privacy policy →", page = InfoPage.Privacy),
     )

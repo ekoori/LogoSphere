@@ -5,7 +5,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import DocPage from '../components/DocPage';
 
-export const TERMS_UPDATED = '26 November 2026';
+export const TERMS_UPDATED = '3 December 2026';
 
 const sections = [
     {
@@ -115,6 +115,29 @@ const sections = [
         ),
     },
     {
+        id: 'ticks',
+        title: 'Requirements, ticks and check-ins',
+        body: (
+            <>
+                <p>
+                    An opening can ask things of whoever takes it up &mdash; &ldquo;18 or older&rdquo;, &ldquo;I&rsquo;ve
+                    read the safety notes&rdquo; &mdash; and you tick them as you accept. <strong>A tick is your own word,
+                    not a check.</strong> LogoSphere verifies nothing and asks for no proof, so tick only what is true.
+                </p>
+                <p>
+                    A group that must screen people &mdash; for work with children or in aged care, say &mdash; still does
+                    that itself, as the law asks of it. A ticked list doesn&rsquo;t replace a police check or a working with
+                    children check. A project&rsquo;s or alliance&rsquo;s managers answer for the documents and checklists
+                    they write.
+                </p>
+                <p>
+                    Checking in at an event says who came, by their own word and an organiser&rsquo;s. It is the
+                    group&rsquo;s record of the day, not a timesheet: LogoSphere never adds up hours.
+                </p>
+            </>
+        ),
+    },
+    {
         id: 'demo-spheres',
         title: 'Demo spheres and AI personas',
         body: (
@@ -186,6 +209,7 @@ export default function TOS() {
                 'What you post stays yours; your group gets to see it.',
                 'Be honest, be kind, respect privacy, be yourself.',
                 'Outside the demo spheres, evidence mustn’t be AI-made.',
+                'A tick is your own word, not a check: a group that must screen people still does that itself.',
                 'You can block and report.',
                 'Demo spheres are practice: their AI personas are labelled, and not the real people.',
             ]}
