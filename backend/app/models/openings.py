@@ -39,11 +39,12 @@ class Service:
                  acting_user_id=None, acting_user_name=None,
                  version=1, is_current=True, replaces_service_id=None,
                  image_ref_service_id=None, has_image=None, image_object=None, place=None,
-                 borrow=None, shared_with=None, kind=None, time_commitment=None):
+                 borrow=None, shared_with=None, kind=None, time_commitment=None, requirements=None):
         # What it is about: time and help, a thing to give, a thing to lend. None: not said (older openings).
         self.kind = kind if kind in KINDS else (LEND if borrow else None)
         self.borrow = bool(borrow) or self.kind == LEND  # a loan: it comes back
         self.time_commitment = time_commitment if self.kind == HELP else None
+        self.requirements = list(requirements or [])   # what whoever takes it up ticks (app/utils/requirements.py)
         self.shared_with = set(shared_with or ())       # spheres beside its own
         self.place = place          # JSON (app/utils/places.py); to_dict tells only its words
         self.service_id = service_id
@@ -132,6 +133,7 @@ class Service:
             'borrow': self.borrow,
             'kind': self.kind,
             'time_commitment': self.time_commitment,
+            'requirements': self.requirements,
         }
 
     @classmethod
@@ -162,6 +164,7 @@ class Service:
         stored = kind_fields(kind, data.get('time_commitment')) if kind else {
             'kind': None, 'borrow': False, 'time_commitment': None}
         borrow, shared_with = stored['borrow'], set(data.get('shared_with') or ())
+        requirements = list(data.get('requirements') or [])
 
         # Look up provider name from users table if not supplied by the client.
         if not provider_name:
@@ -180,19 +183,20 @@ class Service:
         INSERT INTO services (service_id, type, title, description, provider_id, provider_name,
                               sphere_id, sphere_name, status, created_at, values, likes, project_name,
                               image_key, cadence, acting_user_id, acting_user_name, borrow, shared_with,
-                              kind, time_commitment)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                              kind, time_commitment, requirements)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """
         cassandra_session.execute(query, (
             service_id, type_, title, description, provider_id, provider_name,
             sphere_id, sphere_name, status, created_at, values, 0, project_name, image_key, cadence,
-            acting_user_id, acting_user_name, borrow, shared_with or None, stored['kind'], stored['time_commitment']
+            acting_user_id, acting_user_name, borrow, shared_with or None, stored['kind'], stored['time_commitment'],
+            requirements or None
         ))
         made = cls(service_id, type_, title, description, provider_id, provider_name,
                    sphere_id, sphere_name, status, values, 0, project_name, image_key, cadence,
                    created_at=created_at, acting_user_id=acting_user_id, acting_user_name=acting_user_name,
                    borrow=borrow, shared_with=shared_with, is_current=True, kind=stored['kind'],
-                   time_commitment=stored['time_commitment'])
+                   time_commitment=stored['time_commitment'], requirements=requirements)
         _feed(made)
         return made
 
@@ -219,6 +223,7 @@ class Service:
             shared_with=getattr(r, 'shared_with', None),
             kind=getattr(r, 'kind', None),
             time_commitment=getattr(r, 'time_commitment', None),
+            requirements=getattr(r, 'requirements', None),
         )
 
     # Every column except the banner blob - the marketplace list never needs it.
@@ -226,12 +231,15 @@ class Service:
                   "sphere_name, status, values, likes, project_name, image_key, cadence, accepted_by, "
                   "accepted_by_name, created_at, accepted_at, in_progress_at, completed_at, "
                   "acting_user_id, acting_user_name, version, is_current, replaces_service_id, "
-                  "image_ref_service_id, has_image, image_object, place, borrow, shared_with, kind, time_commitment")
+                  "image_ref_service_id, has_image, image_object, place, borrow, shared_with, kind, time_commitment, "
+                  "requirements")
 
     DDL = ('ALTER TABLE services ADD IF NOT EXISTS borrow boolean',
            'ALTER TABLE services ADD IF NOT EXISTS shared_with set<uuid>',
            'ALTER TABLE services ADD IF NOT EXISTS kind text',
-           'ALTER TABLE services ADD IF NOT EXISTS time_commitment text')
+           'ALTER TABLE services ADD IF NOT EXISTS time_commitment text',
+           'ALTER TABLE services ADD IF NOT EXISTS requirements list<text>',
+           'ALTER TABLE opening_acceptances ADD IF NOT EXISTS take_part_id uuid')
 
     @classmethod
     def ensure_columns(cls):
@@ -344,7 +352,7 @@ class Service:
         _feed(service_id)
 
     # ── Versioning (edit history for openings tied to an exchange) ─────────────
-    _EDITABLE = ('title', 'description', 'values', 'borrow', 'kind', 'time_commitment')
+    _EDITABLE = ('title', 'description', 'values', 'borrow', 'kind', 'time_commitment', 'requirements')
 
     @classmethod
     def has_related_exchange(cls, service_id):
@@ -387,14 +395,15 @@ class Service:
                provider_name, sphere_id, sphere_name, status, created_at, values, likes,
                project_name, image_key, cadence, acting_user_id, acting_user_name,
                version, is_current, replaces_service_id, image_ref_service_id, place, borrow, shared_with,
-               kind, time_commitment)
-               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+               kind, time_commitment, requirements)
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
             [new_id, old.type, title, description, old.provider_id, old.provider_name,
              old.sphere_id, old.sphere_name, 'Posted', created_at, values or [], 0,
              old.project_name, old.image_key, old.cadence, old.acting_user_id,
              old.acting_user_name, (old.version or 1) + 1, True, old.service_id, image_ref, old.place,
              edits.get('borrow', old.borrow), old.shared_with or None,
-             edits.get('kind', old.kind), edits.get('time_commitment', old.time_commitment)])
+             edits.get('kind', old.kind), edits.get('time_commitment', old.time_commitment),
+             edits.get('requirements', old.requirements) or None])
         # Freeze the previous version so it no longer appears as the live opening.
         cassandra_session.execute(
             "UPDATE services SET is_current = false WHERE service_id = %s", [old.service_id])
@@ -403,10 +412,10 @@ class Service:
         for a in cls.acceptances(old.service_id, status='pending'):
             cassandra_session.execute(
                 "INSERT INTO opening_acceptances (service_id, accepter_id, accepter_name, status, "
-                "created_at, acting_user_id, acting_user_name) VALUES (%s,%s,%s,'pending',%s,%s,%s)",
+                "created_at, acting_user_id, acting_user_name, take_part_id) VALUES (%s,%s,%s,'pending',%s,%s,%s,%s)",
                 [new_id, uuid.UUID(a['accepter_id']), a['accepter_name'], a['created_at'],
                  uuid.UUID(a['acting_user_id']) if a.get('acting_user_id') else None,
-                 a.get('acting_user_name')])
+                 a.get('acting_user_name'), uuid.UUID(a['take_part_id']) if a.get('take_part_id') else None])
             cassandra_session.execute(
                 "DELETE FROM opening_acceptances WHERE service_id = %s AND accepter_id = %s",
                 [old.service_id, uuid.UUID(a['accepter_id'])])
@@ -448,25 +457,34 @@ class Service:
             'acting_user_name': getattr(r, 'acting_user_name', None),
             # The human behind the acceptance is an AI persona.
             'is_agent': is_agent(getattr(r, 'acting_user_id', None) or r.accepter_id),
+            # Its ticks, and the exchange's once confirmed (app/utils/requirements.py).
+            'take_part_id': str(r.take_part_id) if getattr(r, 'take_part_id', None) else None,
         }
 
     @classmethod
     def record_acceptance(cls, service_id, accepter_id, accepter_name,
-                          acting_user_id=None, acting_user_name=None):
+                          acting_user_id=None, acting_user_name=None, take_part_id=None):
         """Register a pending acceptance. Idempotent per (service, accepter).
         When accepting on behalf of an entity, `accepter_id` is the entity and
         `acting_user_*` name the human who acted."""
         cassandra_session.execute(
             "INSERT INTO opening_acceptances "
             "(service_id, accepter_id, accepter_name, status, created_at, "
-            "acting_user_id, acting_user_name) "
-            "VALUES (%s, %s, %s, 'pending', %s, %s, %s)",
+            "acting_user_id, acting_user_name, take_part_id) "
+            "VALUES (%s, %s, %s, 'pending', %s, %s, %s, %s)",
             [service_id, accepter_id, accepter_name, datetime.utcnow(),
-             acting_user_id, acting_user_name]
+             acting_user_id, acting_user_name, take_part_id]
         )
 
+    @classmethod
+    def set_take_part(cls, service_id, accepter_id, take_part_id):
+        """An acceptance made before its opening asked for ticks gets somewhere to keep them."""
+        cassandra_session.execute(
+            "UPDATE opening_acceptances SET take_part_id = %s WHERE service_id = %s AND accepter_id = %s",
+            [take_part_id, service_id, accepter_id])
+
     _ACC_COLS = ("accepter_id, accepter_name, status, exchange_id, created_at, "
-                 "acting_user_id, acting_user_name")
+                 "acting_user_id, acting_user_name, take_part_id")
 
     @classmethod
     def get_acceptance(cls, service_id, accepter_id):

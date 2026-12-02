@@ -672,6 +672,10 @@ paths:
                         properties:
                           receipt_photo_count: { type: integer }
                           is_finished: { type: boolean }
+                          ticks:
+                            type: array
+                            description: What the one who took up its opening ticked; its two sides only
+                            items: { $ref: '#/components/schemas/Tick' }
                   is_initiator: { type: boolean }
                   is_other: { type: boolean }
                   is_participant: { type: boolean }
@@ -1552,6 +1556,13 @@ paths:
                   type: string
                   maxLength: 60
                   description: 'Help only: about how much time, in words ("about 2 h a week", "one-off, 4 h")'
+                requirements:
+                  type: array
+                  maxItems: 20
+                  items: { type: string, maxLength: 200 }
+                  description: >-
+                    What whoever takes it up ticks first ("18 or older", "Bring gloves"). A tick is the
+                    person's own word, not a check.
                 also_sphere_ids:
                   type: array
                   items: { type: string, format: uuid }
@@ -1620,8 +1631,9 @@ paths:
     patch:
       summary: "Edit an opening (its provider); once it has exchanges the edit becomes a new version"
       description: >-
-        Any of title, description, values, kind, time_commitment, borrow (older apps: true makes it
-        a loan, false a gift).
+        Any of title, description, values, kind, time_commitment, requirements, borrow (older apps:
+        true makes it a loan, false a gift). Fields sent unchanged are no edit. Changed requirements
+        must be ticked by whoever already accepted before Confirm.
       operationId: editOpening
       tags: [Openings]
       parameters:
@@ -1670,10 +1682,24 @@ paths:
   /api/openings/{service_id}/accept:
     post:
       summary: Accept an opening
-      description: Creates a pending acceptance; the provider must confirm it to create the exchange.
+      description: >-
+        Creates a pending acceptance; the provider must confirm it to create the exchange. An opening
+        with requirements needs every item ticked. Sent again on a pending acceptance with ticks, it
+        records the items added since.
       operationId: acceptOpening
       parameters:
         - $ref: '#/components/parameters/ServiceId'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                acting_as_id: { type: string, format: uuid, description: An alliance or project the caller manages }
+                ticks:
+                  type: array
+                  items: { type: string }
+                  description: The requirements ticked, by their words. Leaving it out means an older app.
       responses:
         '200':
           description: Acceptance recorded (or already existed).
@@ -1686,7 +1712,9 @@ paths:
                   status: { type: string, example: pending }
                   acceptance: { type: object }
         '400':
-          description: Cannot accept your own opening, or invalid opening id.
+          description: >-
+            Cannot accept your own opening, invalid opening id, or not every requirement ticked
+            (`missing` lists them).
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1696,7 +1724,9 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '409':
-          description: Opening is no longer open, or already accepted by this caller.
+          description: >-
+            Opening is no longer open, or it has requirements and no ticks were sent (an app from before
+            them: the message says to update it).
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1736,6 +1766,13 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
         '403':
           description: Only the provider can confirm acceptances.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: >-
+            Already handled, or the one who accepted hasn't ticked every requirement yet (`missing`
+            lists them).
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -4369,6 +4406,10 @@ components:
         borrow: { type: boolean, description: "A loan (kind lend)" }
         kind: { type: string, enum: [help, give, lend], nullable: true, description: "Null: not said (older openings)" }
         time_commitment: { type: string, nullable: true, description: "Help only" }
+        requirements:
+          type: array
+          items: { type: string }
+          description: What whoever takes it up ticks first
 
     OpeningEnriched:
       allOf:
@@ -4397,6 +4438,23 @@ components:
         status: { type: string }
         exchange_id: { type: string, format: uuid, nullable: true }
         created_at: { type: string, format: date-time }
+        take_part_id: { type: string, format: uuid, nullable: true }
+        ticks:
+          type: array
+          description: "Single opening read only: what was ticked, its words then, and when"
+          items: { $ref: '#/components/schemas/Tick' }
+        missing:
+          type: array
+          items: { type: string }
+          description: "Single opening read only: requirements not yet ticked (pending acceptances)"
+
+    Tick:
+      type: object
+      properties:
+        words: { type: string }
+        ticked_at: { type: string, format: date-time }
+        document_id: { type: string, format: uuid, nullable: true }
+        document_version: { type: integer, nullable: true }
 
     OpeningActivity:
       type: object

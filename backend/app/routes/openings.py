@@ -12,7 +12,7 @@ from app.middleware.session_middleware import validate_session
 from app.models.notification import Notification
 from app.utils.demo import is_agent, is_demo_sphere
 from app.utils.access import Sight, as_uuid
-from app.utils import evidence, messaging, openings_feed, places, safety
+from app.utils import evidence, messaging, openings_feed, places, requirements, safety
 from app.utils.search_vectors import invalidate_index
 
 logger = logging.getLogger(__name__)
@@ -140,6 +140,10 @@ def _clean_new_opening(data, user_id):
     if wrong:
         return None, (wrong, 400)
     out.update(kind)
+    asks, wrong = requirements.clean(data.get('requirements'))
+    if wrong:
+        return None, (wrong, 400)
+    out['requirements'] = asks
     sight = Sight(user_id)
     if data.get('sphere_id'):
         sphere = Sphere.get_by_id(data['sphere_id'])
@@ -288,6 +292,11 @@ def _enrich_service(s, viewer, include_exchanges=False, ctx=None):
     else:
         d['distance'] = None
     if include_exchanges:
+        # Who confirms sees each acceptance's ticks; whoever accepted, what is still to tick.
+        asks = requirements.items_for(s)
+        for a in d['pending_acceptances'] + ([d['my_acceptance']] if d['my_acceptance'] else []):
+            a['ticks'] = requirements.shown(a.get('take_part_id'))
+            a['missing'] = requirements.missing(asks, a.get('take_part_id')) if a['status'] == 'pending' else []
         d['point'] = places.exact_spot(s.place)
         d['exchanges'] = Service.acceptances(sid, status='confirmed')
         # Previous versions of this opening (each frozen because it had a
@@ -391,16 +400,24 @@ def edit_opening(service_id, user_id=None):
             edits['description'] = data.get('description') or ''
         if 'values' in data and isinstance(data['values'], list):
             edits['values'] = data['values']
-        if {'kind', 'borrow', 'time_commitment'} & set(data):
+        # These may come unchanged with the rest of a form: only a change counts.
+        said = {'kind', 'borrow', 'time_commitment', 'requirements'} & set(data)
+        if said - {'requirements'}:
             kind, wrong = _kind_and_time(data, was=service)
             if wrong:
                 return jsonify({'message': wrong}), 400
             edits.update({k: v for k, v in kind.items()
                           if v != {'kind': service.kind, 'borrow': service.borrow,
                                    'time_commitment': service.time_commitment}[k]})
-            if not edits:
-                return jsonify({'message': 'Opening updated', 'versioned': False,
-                                'service': service.to_dict(include_image=False)}), 200
+        if 'requirements' in said:
+            asks, wrong = requirements.clean(data['requirements'])
+            if wrong:
+                return jsonify({'message': wrong}), 400
+            if asks != service.requirements:
+                edits['requirements'] = asks
+        if not edits and said:
+            return jsonify({'message': 'Opening updated', 'versioned': False,
+                            'service': service.to_dict(include_image=False)}), 200
         if not edits:
             return jsonify({'message': 'No editable fields provided'}), 400
 
@@ -606,16 +623,41 @@ def accept_service(service_id, user_id=None):
                 return jsonify({'message': 'User not found'}), 404
             accepter_name = f"{accepter.name or ''} {accepter.surname or ''}".strip() or 'A member'
 
+        # What it asks of whoever takes it up: each item ticked, by the person acting.
+        asks = requirements.items_for(service)
+        ticked = requirements.check_ticks(data.get('ticks', []))
+        if ticked is None:
+            return jsonify({'message': 'Ticks are a list of the items ticked.'}), 400
+        unticked = [i['words'] for i in asks if i['key'] not in ticked]
+
         # One acceptance per actor. The opening is NOT locked here — it stays
         # available to others until the provider confirms one of the pending
         # acceptances (see confirm_service).
         existing = Service.acceptance_for_actor(service_uuid, uuid.UUID(str(user_id)))
         if existing:
+            # Sent again with ticks: what it asks changed since, and the new items are ticked now.
+            if existing['status'] == 'pending' and asks and 'ticks' in data:
+                if unticked:
+                    return jsonify({'message': 'Tick each item first.', 'missing': unticked}), 400
+                take_part = uuid.UUID(existing['take_part_id']) if existing.get('take_part_id') else None
+                if not take_part:
+                    take_part = requirements.new_take_part()
+                    Service.set_take_part(service_uuid, uuid.UUID(existing['accepter_id']), take_part)
+                requirements.record(take_part, user_id, service_uuid, asks, ticked)
+                existing = Service.acceptance_for_actor(service_uuid, uuid.UUID(str(user_id)))
             msg = 'Already confirmed' if existing['status'] == 'confirmed' else 'Awaiting confirmation'
             return jsonify({'message': msg, 'acceptance': existing}), 200
+        if asks and 'ticks' not in data:
+            # An app from before requirements can't show them.
+            return jsonify({'message': requirements.OLD_APP, 'missing': unticked}), 409
+        if unticked:
+            return jsonify({'message': 'Tick each item first.', 'missing': unticked}), 400
 
+        take_part = requirements.new_take_part()
         Service.record_acceptance(service_uuid, accepter_uuid, accepter_name,
-                                  acting_user_id=acting_user_id, acting_user_name=acting_user_name)
+                                  acting_user_id=acting_user_id, acting_user_name=acting_user_name,
+                                  take_part_id=take_part)
+        requirements.record(take_part, user_id, service_uuid, asks, ticked)
 
         # Notify whoever can actually read a notification: for an opening
         # posted as an entity, that's the human who acted on its behalf
@@ -671,6 +713,12 @@ def confirm_service(service_id, user_id=None):
         if acceptance['status'] == 'confirmed':
             return jsonify({'message': 'Already confirmed',
                             'exchange_id': acceptance['exchange_id']}), 200
+        # Every item it asks now must be ticked, including any added since they accepted.
+        unticked = requirements.missing(requirements.items_for(service), acceptance.get('take_part_id'))
+        if unticked:
+            who = acceptance.get('acting_user_name') or acceptance['accepter_name'] or 'They'
+            return jsonify({'message': f"{who} hasn't ticked everything this opening asks yet: {'; '.join(unticked)}.",
+                            'missing': unticked}), 409
 
         # Two concurrent confirms must not both create an exchange: a single
         # opening is claimed atomically (LWT) before anything else happens, and
@@ -704,6 +752,7 @@ def confirm_service(service_id, user_id=None):
             recipient_acting_user_id=acceptance.get('acting_user_id'),
             recipient_acting_user_name=acceptance.get('acting_user_name'),
             source_service_id=service_uuid,
+            take_part_id=acceptance.get('take_part_id'),
         )
         if not exchange_id:
             # Roll the claims back so the provider can retry.

@@ -346,6 +346,14 @@ def people(app, db, keep_rows, test_admin, monkeypatch):
             key = 'trail_id' if table == 'trail_acknowledgements' else 'user_id'
             db.execute(f'DELETE FROM {table} WHERE {key} = %s', [a])
         db.execute('DELETE FROM follows WHERE follower_id = %s', [a])
+        # Exchanges they started, and requirement ticks they gave.
+        for row in db.execute('SELECT exchange_id FROM meaning_trail WHERE user_id = %s', [a]):
+            db.execute('DELETE FROM trail_acknowledgements WHERE trail_id = %s', [row.exchange_id])
+            db.execute('DELETE FROM exchanges_by_id WHERE exchange_id = %s', [row.exchange_id])
+        db.execute('DELETE FROM meaning_trail WHERE user_id = %s', [a])
+        for row in db.execute('SELECT take_part_id FROM take_parts_by_user WHERE user_id = %s', [a]):
+            db.execute('DELETE FROM requirement_ticks WHERE take_part_id = %s', [row.take_part_id])
+        db.execute('DELETE FROM take_parts_by_user WHERE user_id = %s', [a])
         for table in ('users', 'user_credentials'):
             db.execute(f'DELETE FROM {table} WHERE user_id = %s', [a])
     for r in db.execute('SELECT session_id, user_id FROM sessions'):

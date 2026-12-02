@@ -168,6 +168,7 @@ class MeaningTrail(Model):
 
     # Columns added after the table was made, before anything reads the model.
     DDL = ('ALTER TABLE meaning_trail ADD IF NOT EXISTS effort_hours float',
+           'ALTER TABLE meaning_trail ADD IF NOT EXISTS take_part_id uuid',
            # Which partition an exchange is in: rows are keyed (initiator, exchange), so by id alone
            # they could only be found by reading every partition.
            'CREATE TABLE IF NOT EXISTS exchanges_by_id (exchange_id uuid PRIMARY KEY, user_id uuid)')
@@ -238,13 +239,15 @@ class MeaningTrail(Model):
     gratitude_frankl_mode = columns.Text()
     # About how long the help took, in hours, as the receipt's writer put it. Optional; never totalled.
     effort_hours = columns.Float()
+    # The taking-part it came from: its requirement ticks (app/utils/requirements.py).
+    take_part_id = columns.UUID()
 
     @classmethod
     def create_for_opening(cls, initiator_id, other_user_id, other_user_name, description,
                            project_name=None, acting_user_id=None, acting_user_name=None,
                            long_description=None, image=None,
                            recipient_acting_user_id=None, recipient_acting_user_name=None,
-                           source_service_id=None, image_object=None):
+                           source_service_id=None, image_object=None, take_part_id=None):
         """Create a fully-populated Exchange row when an Opening is accepted.
         initiator_id is the opening's provider; other_user_id is the accepter.
         acting_user_* names the human when the provider is an entity;
@@ -272,6 +275,7 @@ class MeaningTrail(Model):
                 recipient_acting_user_id=UUID(str(recipient_acting_user_id)) if recipient_acting_user_id else None,
                 recipient_acting_user_name=recipient_acting_user_name,
                 source_service_id=UUID(str(source_service_id)) if source_service_id else None,
+                take_part_id=UUID(str(take_part_id)) if take_part_id else None,
             )
             cls.remember(exchange_id, initiator_id)
             return exchange_id
@@ -312,6 +316,7 @@ class MeaningTrail(Model):
             'gratitude_card_ids': [str(c) for c in (self.gratitude_card_ids or [])],
             'gratitude_frankl_mode': self.gratitude_frankl_mode,
             'effort_hours': self.effort_hours,
+            'take_part_id': _uuid(self.take_part_id),
             'user_comment': self.user_comment,
             'user_comment_id': _uuid(self.user_comment_id),
             'user_comment_timestamp': _dt(self.user_comment_timestamp),

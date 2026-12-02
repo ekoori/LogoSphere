@@ -238,6 +238,10 @@ def get_exchange(exchange_id, user_id=None):
         tx_dict['is_finished'] = MeaningTrail.is_finished(exchange_id)
         source = as_uuid(tx_dict.get('source_service_id'))
         tx_dict['borrow'] = bool(source) and Service.is_loan(source)
+        # What the one who took it up ticked: theirs and the poster's to see.
+        take_part = tx_dict.pop('take_part_id', None)
+        from app.utils import requirements
+        tx_dict['ticks'] = requirements.shown(take_part) if (is_initiator or is_other) else []
         from app.utils.trails import Trail
         as_trail = Trail(tx_dict['exchange_id'], 'exchange', '', tx_dict, exchange_sphere(tx_dict))
         return jsonify({

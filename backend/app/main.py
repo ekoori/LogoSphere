@@ -162,6 +162,8 @@ app.add_url_rule('/api/push/devices/forget', view_func=forget_device, methods=['
 Service.ensure_columns()
 from app.models.meaning_trail import MeaningTrail  # noqa: E402
 MeaningTrail.ensure_columns()
+from app.utils import requirements as _requirements  # noqa: E402
+_requirements.ensure_tables()
 from app.utils import openings_feed  # noqa: E402
 openings_feed.ensure_tables()
 from app.models.spheres import Sphere as _Sphere  # noqa: E402

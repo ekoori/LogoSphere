@@ -22,7 +22,7 @@ from app.models.openings import Service
 from app.models.value_card import ValueCard
 from app.routes.entities import KINDS, _entity_id, _members, _roles
 from app.utils import (announcements, email_accounts, email_news, events, invites, mailer, messaging, password_reset,
-                       places, preferences, safety)
+                       places, preferences, requirements, safety)
 from app.utils.accounts import MIN_PASSWORD_LEN, end_sessions, password_matches, remove_account, set_password
 
 logger = logging.getLogger(__name__)
@@ -159,6 +159,7 @@ def export_data(user_id=None):
         'followers': followers,
         'messages': messaging.export(uid),
         'events': events.export(uid),
+        'requirements_ticked': requirements.export(uid),
         'announcements': announcements.export(uid),
         'invitations': invites.export(uid),
         'joined_by_invitation': invites.used_by(uid),
