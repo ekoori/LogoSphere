@@ -5,7 +5,7 @@ for everyone signed in. It is seen by whoever may look inside its sphere, like
 an opening. Attendance is for one date, since events repeat.
 """
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from app.db import session
 from app.utils import ai_pictures, groups, image_store, recurrence
@@ -25,6 +25,10 @@ DDL = (
     # Help openings that link the event (services.event_id), so its page can name them.
     'CREATE TABLE IF NOT EXISTS event_openings ('
     'event_id uuid, service_id uuid, linked_at timestamp, PRIMARY KEY ((event_id), service_id))',
+    # Who came to a date, marked both ways: by themselves and by an organiser (section 7).
+    'CREATE TABLE IF NOT EXISTS event_checkins ('
+    'event_id uuid, on_day text, user_id uuid, self_at timestamp, organiser_at timestamp, organiser_id uuid, '
+    'PRIMARY KEY ((event_id), on_day, user_id))',
 )
 COLS = ('event_id, title, description, host_id, host_kind, sphere_id, creator_id, starts_local, tz, length_min, '
         'repeats, until_day, skipped, place, image_object, has_image, cancelled_at, made_at, spots')
@@ -33,6 +37,9 @@ GOING, MAYBE, CANT = 'going', 'maybe', 'no'
 ANSWERS = (GOING, MAYBE, CANT)
 EDITABLE = ('title', 'description', 'starts_local', 'tz', 'length_min', 'repeats', 'until_day', 'spots')
 SPOTS_MOST = 10_000
+# Checking in opens two hours before a date starts and closes twelve hours after it ends.
+CHECKIN_BEFORE, CHECKIN_AFTER = timedelta(hours=2), timedelta(hours=12)
+BOTH, SELF, ORGANISER = 'both', 'self', 'organiser'
 
 
 def ensure_tables():
@@ -67,6 +74,19 @@ class Event:
 
     def falls_on(self, day):
         return recurrence.falls_on(self.first, self.repeats, self.until, day)
+
+    def time_on(self, day):
+        """(starts, ends), UTC, of the date `day` (ISO), which must be one of its dates."""
+        starts = recurrence.to_utc(datetime.combine(date.fromisoformat(day), self.first.time()), self.tz)
+        return starts, starts + timedelta(minutes=self.length_min)
+
+    def checkin_open(self, day, now=None):
+        """Whether that date takes check-ins now: it's on, and within its window."""
+        if self.cancelled_at or day in self.skipped:
+            return False
+        starts, ends = self.time_on(day)
+        now = now or datetime.utcnow()
+        return starts - CHECKIN_BEFORE <= now <= ends + CHECKIN_AFTER
 
     # -- who ---------------------------------------------------------------
     def visible(self, sight):
@@ -136,7 +156,7 @@ def of_group(group_id):
 
 
 def delete(event):
-    for table in ('event_replies', 'event_openings', 'events'):
+    for table in ('event_replies', 'event_openings', 'event_checkins', 'events'):
         session.execute(f'DELETE FROM {table} WHERE event_id = %s', [event.event_id])
 
 
@@ -184,6 +204,65 @@ def answer_of(event_id, day, user_id):
     return row.answer if row else None
 
 
+# -- Check-ins ------------------------------------------------------------------
+def mark_of(row):
+    """'both', 'self', 'organiser', or None: whose marks say they came."""
+    if not row or not (row.self_at or row.organiser_at):
+        return None
+    return BOTH if row.self_at and row.organiser_at else SELF if row.self_at else ORGANISER
+
+
+def checkins(event_id, day=None):
+    """{day: {who: row}}, or {who: row} for one date; a row has self_at, organiser_at, organiser_id."""
+    if day is not None:
+        return {r.user_id: r for r in session.execute(
+            'SELECT user_id, self_at, organiser_at, organiser_id FROM event_checkins WHERE event_id = %s AND on_day = %s',
+            [as_uuid(event_id), day]) if mark_of(r)}
+    out = {}
+    for r in session.execute('SELECT on_day, user_id, self_at, organiser_at, organiser_id FROM event_checkins '
+                             'WHERE event_id = %s', [as_uuid(event_id)]):
+        if mark_of(r):
+            out.setdefault(r.on_day, {})[r.user_id] = r
+    return out
+
+
+def checkin_of(event_id, day, user_id):
+    return session.execute('SELECT user_id, self_at, organiser_at, organiser_id FROM event_checkins '
+                           'WHERE event_id = %s AND on_day = %s AND user_id = %s',
+                           [as_uuid(event_id), day, as_uuid(user_id)]).one()
+
+
+def _keep_checkin(event_id, day, user_id, self_at, organiser_at, organiser_id):
+    key = [as_uuid(event_id), day, as_uuid(user_id)]
+    if not self_at and not organiser_at:
+        session.execute('DELETE FROM event_checkins WHERE event_id = %s AND on_day = %s AND user_id = %s', key)
+    else:
+        session.execute('INSERT INTO event_checkins (event_id, on_day, user_id, self_at, organiser_at, organiser_id) '
+                        'VALUES (%s, %s, %s, %s, %s, %s)', key + [self_at, organiser_at, organiser_id])
+
+
+def check_in(event_id, day, user_id, here=True):
+    """Their own mark: "I'm here", or taking it back."""
+    was = checkin_of(event_id, day, user_id)
+    _keep_checkin(event_id, day, user_id, (was and was.self_at or datetime.utcnow()) if here else None,
+                  was.organiser_at if was else None, was.organiser_id if was else None)
+
+
+def mark_came(event_id, day, user_id, organiser_id, came=True):
+    """An organiser's mark: they came (a walk-in too), or taking it back."""
+    was = checkin_of(event_id, day, user_id)
+    if came:
+        at, by = (was.organiser_at, was.organiser_id) if was and was.organiser_at else (datetime.utcnow(), as_uuid(organiser_id))
+    else:
+        at = by = None
+    _keep_checkin(event_id, day, user_id, was.self_at if was else None, at, by)
+
+
+def clear_checkin(event_id, day, user_id):
+    session.execute('DELETE FROM event_checkins WHERE event_id = %s AND on_day = %s AND user_id = %s',
+                    [as_uuid(event_id), day, as_uuid(user_id)])
+
+
 # -- Openings that link it ------------------------------------------------------
 def link_opening(event_id, service_id):
     session.execute('INSERT INTO event_openings (event_id, service_id, linked_at) VALUES (%s, %s, %s)',
@@ -219,18 +298,23 @@ def export(user_id):
             for e in everything() if e.creator_id == me]
     answered = [{'id': str(r.event_id), 'date': r.on_day, 'answer': r.answer}
                 for r in session.execute('SELECT event_id, on_day, user_id, answer FROM event_replies') if r.user_id == me]
-    return {'made': made, 'replies': answered}
+    came = [{'id': str(r.event_id), 'date': r.on_day, 'i_said': bool(r.self_at),
+             'organiser_said': bool(r.organiser_at)}
+            for r in session.execute('SELECT event_id, on_day, user_id, self_at, organiser_at FROM event_checkins')
+            if r.user_id == me and mark_of(r)]
+    return {'made': made, 'replies': answered, 'check_ins': came}
 
 
 def forget(user_id):
-    """Their replies go. Their events with no group are cancelled, keeping only
+    """Their replies and check-ins go. Their events with no group are cancelled, keeping only
     name and time (the place may be their home); a group's stay its own."""
     from app.models.notification import Notification        # models import utils
     me, now = as_uuid(user_id), datetime.utcnow()
-    for row in session.execute('SELECT event_id, on_day, user_id FROM event_replies'):
-        if row.user_id == me:
-            session.execute('DELETE FROM event_replies WHERE event_id = %s AND on_day = %s AND user_id = %s',
-                            [row.event_id, row.on_day, me])
+    for table in ('event_replies', 'event_checkins'):
+        for row in session.execute(f'SELECT event_id, on_day, user_id FROM {table}'):
+            if row.user_id == me:
+                session.execute(f'DELETE FROM {table} WHERE event_id = %s AND on_day = %s AND user_id = %s',
+                                [row.event_id, row.on_day, me])
     for event in everything():
         if event.creator_id != me or event.host_id:
             continue

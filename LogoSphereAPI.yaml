@@ -3841,14 +3841,14 @@ paths:
     parameters:
       - { name: event_id, in: path, required: true, schema: { type: string } }
     get:
-      summary: "A date's roster: its spots and everyone's answer (the organisers and that date's participants)"
+      summary: "A date's roster: its spots, everyone's answer and check-in (the organisers and that date's participants)"
       operationId: eventRoster
       parameters:
         - { name: day, in: query, required: true, schema: { type: string, format: date } }
       responses:
         '200': { content: { application/json: { schema: { $ref: '#/components/schemas/Roster' } } }, description: The roster. }
         '400': { description: "Not one of its dates." }
-        '403': { description: "Neither an organiser nor going or maybe on that date." }
+        '403': { description: "Neither an organiser nor going, maybe or checked in on that date." }
         '404': { description: "Not there." }
       tags: [Events]
 
@@ -3868,6 +3868,37 @@ paths:
         '400': { description: "Not a date of it, or no one named." }
         '403': { description: "Not an organiser." }
         '404': { description: "Not there, or they aren't on that date." }
+      tags: [Events]
+
+  /api/events/{event_id}/checkin:
+    parameters:
+      - { name: event_id, in: path, required: true, schema: { type: string } }
+    post:
+      summary: Check in, both ways
+      description: >
+        From two hours before a date's start until twelve hours after its end. With no `user`, the caller's own
+        "I'm here" (`here: false` takes it back); only for those who said going or maybe, already marked, or
+        organising. With `user`, an organiser marks that they came (`came: false` takes the mark back), someone who
+        never answered too, as long as they can see the event. Check-ins make no exchanges and are never totalled.
+      operationId: checkIn
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [day]
+              properties:
+                day: { type: string, format: date }
+                here: { type: boolean, default: true }
+                user: { type: string, format: uuid }
+                came: { type: boolean, default: true }
+      responses:
+        '200': { content: { application/json: { schema: { $ref: '#/components/schemas/Roster' } } }, description: The roster after. }
+        '400': { description: "Not a date of it, or that member can't see the event." }
+        '403': { description: "Not going or maybe (self), or not an organiser (marking someone)." }
+        '404': { description: "Not there." }
+        '409': { description: "Outside the check-in window, or the date isn't on." }
       tags: [Events]
 
   /api/events/{event_id}/image:
@@ -4403,16 +4434,19 @@ components:
         spots: { type: integer, nullable: true }
         spots_left: { type: integer, nullable: true }
         can_manage: { type: boolean }
+        checkin_open: { type: boolean, description: "Whether the date takes check-ins now" }
+        my_checkin: { type: string, enum: [both, self, organiser], nullable: true }
         people:
           type: array
-          description: Going, then maybe, then can't
+          description: Going, then maybe, then those who came without answering, then can't
           items:
             type: object
             properties:
               id: { type: string, format: uuid }
               name: { type: string }
-              answer: { type: string, enum: [going, maybe, "no"] }
+              answer: { type: string, enum: [going, maybe, "no"], nullable: true, description: "Null: checked in without answering" }
               answered_at: { type: string, format: date-time, nullable: true }
+              checkin: { type: string, enum: [both, self, organiser], nullable: true, description: "Whose marks say they came" }
 
     Event:
       allOf:
@@ -4439,6 +4473,8 @@ components:
                   maybe: { type: integer }
                   spots_left: { type: integer, nullable: true }
                   my_answer: { type: string, nullable: true }
+                  checkin_open: { type: boolean, description: "Single read: whether the date takes check-ins now" }
+                  my_checkin: { type: string, enum: [both, self, organiser], nullable: true }
                   people: { type: array, items: { type: object } }
             openings:
               type: array

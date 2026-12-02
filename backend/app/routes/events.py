@@ -175,8 +175,11 @@ def _shown(event, sight):
     now = datetime.utcnow()
     origin = places.of_person(sight.id)
     answered = events.replies(event.event_id)
+    marks = events.checkins(event.event_id)
     today = (now - timedelta(days=1)).date().isoformat()        # a day's slack for zones
-    dates = event.times(now, min(MOST_SHOWN, SHOWN_TIMES + sum(day >= today for day in event.skipped)))
+    # A date that has ended stays a while, for checking in.
+    dates = event.times(now - events.CHECKIN_AFTER,
+                        min(MOST_SHOWN, SHOWN_TIMES + sum(day >= today for day in event.skipped)))
     coming = [who for t in dates for who, answer in answered.get(t.day, {}).items() if answer != events.CANT]
     creator = [event.creator_id] if event.creator_id else []
     names = resolve_user_names(coming + creator)
@@ -188,6 +191,8 @@ def _shown(event, sight):
         'over': upcoming is None,
         'times': [{
             **_attendance(t, answered.get(t.day, {}), sight.id, event.spots),
+            'checkin_open': event.checkin_open(t.day, now),
+            'my_checkin': events.mark_of(marks.get(t.day, {}).get(sight.id)),
             'people': [{'id': str(who), 'name': names[who], 'answer': answer}
                        for who, answer in sorted(answered.get(t.day, {}).items(), key=lambda p: (p[1], str(p[0])))
                        if answer != events.CANT and who in names],
@@ -358,20 +363,26 @@ def _date_of(event, given):
 
 
 def _roster(event, day, viewer):
-    """That date's people and every answer, for its organisers and participants; None for anyone else."""
+    """That date's people, every answer and check-in, for its organisers and participants (going, maybe, or
+    checked in); None for anyone else. Someone checked in without answering came without saying (`answer` null)."""
     answers = events.answers_on(event.event_id, day)
+    marks = events.checkins(event.event_id, day)
     mine = next((a for who, a, _ in answers if who == viewer), None)
     manages = event.managed(viewer)
-    if not manages and mine not in (events.GOING, events.MAYBE):
+    if not manages and mine not in (events.GOING, events.MAYBE) and viewer not in marks:
         return None
-    names = resolve_user_names([who for who, _, _ in answers])
-    order = {events.GOING: 0, events.MAYBE: 1, events.CANT: 2}
+    rows = [(who, answer, at) for who, answer, at in answers] + [(who, None, None) for who in marks
+                                                                  if who not in {a[0] for a in answers}]
+    names = resolve_user_names([who for who, _, _ in rows])
+    order = {events.GOING: 0, events.MAYBE: 1, None: 2, events.CANT: 3}
     people = sorted(({'id': str(who), 'name': names.get(who) or 'A former member', 'answer': answer,
-                      'answered_at': at.isoformat() if at else None} for who, answer, at in answers),
-                    key=lambda p: (order.get(p['answer'], 3), p['name'].lower()))
+                      'answered_at': at.isoformat() if at else None, 'checkin': events.mark_of(marks.get(who))}
+                     for who, answer, at in rows),
+                    key=lambda p: (order.get(p['answer'], 4), p['name'].lower()))
     going = sum(p['answer'] == events.GOING for p in people)
     return {'day': day, 'spots': event.spots, 'spots_left': max(event.spots - going, 0) if event.spots else None,
-            'can_manage': manages, 'people': people}
+            'can_manage': manages, 'checkin_open': event.checkin_open(day),
+            'my_checkin': events.mark_of(marks.get(viewer)), 'people': people}
 
 
 @validate_session
@@ -399,9 +410,10 @@ def remove_from_date(event_id, user_id=None):
     day, person = _date_of(event, data.get('day')), as_uuid(data.get('user'))
     if not day or not person:
         return jsonify({'message': 'Which date, and whom?'}), 400
-    if not events.answer_of(event.event_id, day, person):
+    if not events.answer_of(event.event_id, day, person) and not events.mark_of(events.checkin_of(event.event_id, day, person)):
         return jsonify({'message': "They aren't on that date."}), 404
     events.reply(event, day, person, None)
+    events.clear_checkin(event.event_id, day, person)
     found = date.fromisoformat(day)
     me = as_uuid(user_id)
     if person != me:
@@ -409,6 +421,52 @@ def remove_from_date(event_id, user_id=None):
         Notification.create(user_id=person, actor_id=me, actor_name=name, type_='event_changed',
                             message=f'You were taken off {found.day} {found:%b}: "{event.title}"', link=event.link)
     return jsonify(_roster(event, day, me)), 200
+
+
+CHECKIN_CLOSED = {'message': 'Checking in opens two hours before the start and closes twelve hours after the end.'}
+
+
+@validate_session
+def check_in(event_id, user_id=None):
+    """`{day, here}`: their own "I'm here" (or taking it back). `{day, user, came}`: an organiser marks who came,
+    someone who never answered too, or takes the mark back. Check-ins make no exchanges and are never totalled."""
+    if request.method == 'OPTIONS':
+        return _options()
+    sight, event = Sight(user_id), events.get(event_id)
+    if not event or not event.visible(sight):
+        return jsonify(NOT_FOUND), 404
+    data = _body()
+    day = _date_of(event, data.get('day'))
+    if not day:
+        return jsonify({'message': "It isn't on that date."}), 400
+    if not event.checkin_open(day):
+        return jsonify(CHECKIN_CLOSED), 409
+    me, given = sight.id, data.get('user')
+    person = as_uuid(given) if given else me
+    if given and not person:
+        return jsonify({'message': "That isn't a member."}), 400
+    manages = event.managed(me)
+    if person == me and 'came' not in data:
+        here = data.get('here', True)
+        if not isinstance(here, bool):
+            return jsonify({'message': 'here is true or false.'}), 400
+        said = events.answer_of(event.event_id, day, me)
+        if here and not manages and said not in (events.GOING, events.MAYBE) \
+                and not events.mark_of(events.checkin_of(event.event_id, day, me)):
+            return jsonify({'message': 'Say going or maybe first.'}), 403
+        events.check_in(event.event_id, day, me, here)
+    else:
+        if not manages:
+            return jsonify({'message': "Only the event's organisers mark who came."}), 403
+        came = data.get('came', True)
+        if not isinstance(came, bool):
+            return jsonify({'message': 'came is true or false.'}), 400
+        if came and not event.visible(Sight(person)):
+            return jsonify({'message': "They can't see this event."}), 400
+        events.mark_came(event.event_id, day, person, me, came)
+    # Taking back the only thing that put them on it leaves a bare date.
+    return jsonify(_roster(event, day, me) or {'day': day, 'spots': event.spots, 'can_manage': False, 'people': [],
+                                                'checkin_open': True, 'my_checkin': None}), 200
 
 
 @validate_session
@@ -449,5 +507,6 @@ def register(app_):
     app_.add_url_rule('/api/events/<event_id>/reply', view_func=reply_event, methods=['POST', 'OPTIONS'])
     app_.add_url_rule('/api/events/<event_id>/roster', view_func=get_roster, methods=['GET'])
     app_.add_url_rule('/api/events/<event_id>/remove', view_func=remove_from_date, methods=['POST', 'OPTIONS'])
+    app_.add_url_rule('/api/events/<event_id>/checkin', view_func=check_in, methods=['POST', 'OPTIONS'])
     app_.add_url_rule('/api/events/<event_id>/image', view_func=get_event_image, methods=['GET'])
     app_.add_url_rule('/api/events/<event_id>/image', view_func=set_event_image, methods=['POST', 'OPTIONS'])
