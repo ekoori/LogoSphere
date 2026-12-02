@@ -35,3 +35,31 @@ label.vol-kind--on { border-color: var(--moss); background: var(--surface-2); co
 
 .vol-time { margin: 0.15rem 0 0.35rem; color: var(--ink-soft); font-size: 0.88rem; overflow-wrap: anywhere; }
 .ep-banner-content .vol-time { color: #fdfaf2; }
+
+/* Requirements: what an opening asks first, the ticks for it. */
+.vol-reqs-field label { display: block; }
+.vol-reqs-field textarea { width: 100%; resize: vertical; }
+.vol-hint { margin: 0.3rem 0 0; color: var(--ink-faint); font-size: var(--fs-sm); }
+.vol-reqs { margin: 0.6rem 0; }
+.vol-reqs-lead, .vol-ticks legend { margin: 0 0 0.3rem; padding: 0; color: var(--ink-soft); font-size: var(--fs-sm); font-weight: 600; }
+.vol-reqs ul, .vol-ticked ul { margin: 0; padding-left: 1.2rem; }
+.vol-reqs li, .vol-ticked li { overflow-wrap: anywhere; }
+.vol-ticked ul { padding-left: 0; list-style: none; font-size: 0.88rem; }
+.vol-ticked li span[aria-hidden] { color: var(--moss); font-weight: 700; }
+.vol-when { color: var(--ink-faint); }
+.vol-missing { margin: 0.25rem 0 0; color: var(--danger); font-size: 0.85rem; }
+.vol-ticks { min-width: 0; margin: 0.8em 0 0; padding: 0; border: 0; text-align: left; }
+label.vol-tick {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5em;
+    min-height: 36px;
+    padding: 0.25em 0;
+    color: var(--ink);
+    font-weight: 500;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+.vol-tick input[type="checkbox"] { flex: none; width: 18px; height: 18px; min-height: 0; margin: 0.15em 0 0; accent-color: var(--moss); }
+.service-pending-row .vol-ticked { flex-basis: 100%; }
+.service-pending-row.vol-has-ticks { flex-wrap: wrap; }

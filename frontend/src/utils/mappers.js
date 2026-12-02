@@ -43,6 +43,7 @@ export function mapService(s) {
         // What it is about: help, give or lend (null on older openings); help may say its time.
         kind: s.kind || (s.borrow ? 'lend' : null),
         timeCommitment: s.time_commitment || null,
+        requirements: s.requirements || [],
         provider: s.provider || 'A member',
         providerId: s.provider_id || null,
         // When posted on behalf of an entity, the human who acted.
@@ -78,6 +79,7 @@ export function mapService(s) {
         acceptedByName: s.accepted_by_name || null,
         pendingAcceptances: s.pending_acceptances || [],
         myAcceptance: s.my_acceptance || null,
+        acceptanceTicks: s.acceptance_ticks || {},      // single read only: by accepter_id, {ticks, missing}
         // Viewer-relative flags from the API: "one of mine" (provider, the
         // human who posted for an entity, or a manager of the providing
         // entity) vs "may manage" (also platform admins). A platform admin can

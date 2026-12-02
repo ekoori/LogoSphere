@@ -26,6 +26,8 @@ import { ShareOpening } from '../components/Sharing';
 import { inSphere } from '../utils/sharing';
 import { kindBadge } from '../utils/kinds';
 import { KindPicker, TimeCommitment, TimeLine } from '../components/KindFields';
+import { RequirementsField, RequirementsList, TickList, TicksShown } from '../components/Requirements';
+import { parseLines, requirementsProblem, sameItems, ticksToSend } from '../utils/requirements';
 import '../styles/Exchange.css';
 import '../styles/Openings.css';
 import '../styles/EntityPage.css';
@@ -56,6 +58,8 @@ function OpeningPage() {
     const [editDesc, setEditDesc] = useState('');
     const [editKind, setEditKind] = useState('');
     const [editTime, setEditTime] = useState('');
+    const [editReqs, setEditReqs] = useState('');
+    const [ticked, setTicked] = useState([]);           // before accepting, or ticking what was added since
     const [savingEdit, setSavingEdit] = useState(false);
     const [editNote, setEditNote] = useState(null);
     // Two-step cancel: first click asks, second confirms (no modal dialogs).
@@ -107,10 +111,30 @@ function OpeningPage() {
         setBusy(true);
         setActionError('');
         try {
-            await api.post(`/api/openings/${openingId}/accept`, !simple && acceptAs ? { acting_as_id: acceptAs } : {});
+            await api.post(`/api/openings/${openingId}/accept`, {
+                ...(!simple && acceptAs ? { acting_as_id: acceptAs } : {}),
+                ticks: ticked.filter((t) => service.requirements.includes(t)),
+            });
+            setTicked([]);
             await fetchService();
         } catch (e) {
             setActionError(e.response?.data?.message || 'Could not accept this opening.');
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    // The opening asked for more after you accepted: tick that too, so it can be confirmed.
+    const handleTickMore = async (missing) => {
+        if (busy) return;
+        setBusy(true);
+        setActionError('');
+        try {
+            await api.post(`/api/openings/${openingId}/accept`, { ticks: ticksToSend(service.requirements, missing, ticked) });
+            setTicked([]);
+            await fetchService();
+        } catch (e) {
+            setActionError(e.response?.data?.message || 'Could not send your ticks.');
         } finally {
             setBusy(false);
         }
@@ -136,6 +160,7 @@ function OpeningPage() {
         setEditDesc(service.description || '');
         setEditKind(service.kind || '');
         setEditTime(service.timeCommitment || '');
+        setEditReqs(service.requirements.join('\n'));
         setEditNote(null);
         setEditing(true);
     };
@@ -146,6 +171,10 @@ function OpeningPage() {
         const title = editTitle.trim();
         if (!title) { setEditNote({ ok: false, text: 'Title cannot be empty.' }); return; }
         if (place.problem) { setEditNote({ ok: false, text: place.problem }); return; }
+        const reqs = parseLines(editReqs);
+        const reqsWrong = requirementsProblem(reqs);
+        if (reqsWrong) { setEditNote({ ok: false, text: reqsWrong }); return; }
+        const reqsChanged = !sameItems(reqs, service.requirements);
         setSavingEdit(true);
         // Either change may branch a new version (the old one is frozen because
         // an exchange links to it): follow to whichever is current now.
@@ -154,10 +183,11 @@ function OpeningPage() {
             const time = editKind === 'help' ? editTime.trim() : '';
             const kindChanged = (editKind || null) !== (service.kind || null)
                 || (time || null) !== (service.timeCommitment || null);
-            if (title !== service.title || editDesc !== service.description || kindChanged) {
+            if (title !== service.title || editDesc !== service.description || kindChanged || reqsChanged) {
                 const res = await api.patch(`/api/openings/${openingId}`, {
                     title, description: editDesc,
                     ...(kindChanged ? { kind: editKind || null, time_commitment: time || null } : {}),
+                    ...(reqsChanged ? { requirements: reqs } : {}),
                 });
                 if (res.data?.versioned && res.data.service?.service_id) currentId = res.data.service.service_id;
             }
@@ -222,6 +252,8 @@ function OpeningPage() {
     const lockedToOther = service.status === 'Accepted' && !isPerpetual && !service.myAcceptance;
     const canAccept = userId && !isOwnOpening && !service.myAcceptance && !lockedToOther
         && !isCancelled && service.status !== 'Completed';
+    // What it asks that you haven't ticked yet, once you accepted (it may have asked for more since).
+    const myMissing = (service.myAcceptance && service.acceptanceTicks[service.myAcceptance.accepter_id]?.missing) || [];
     // Cancellable until an exchange has started from it (a perpetual opening
     // can always be closed to new acceptances).
     const canCancel = canManage && service.isCurrent && !isCancelled && service.status !== 'Completed'
@@ -349,6 +381,7 @@ function OpeningPage() {
                                 <PlaceFields editor={place} label="Where" />
                                 <KindPicker type={service.type} value={editKind} onChange={setEditKind} name="edit-kind" />
                                 {editKind === 'help' && <TimeCommitment id="edit-time" value={editTime} onChange={setEditTime} />}
+                                <RequirementsField id="edit-reqs" value={editReqs} onChange={setEditReqs} />
                                 <p className="xc-edit-hint">
                                     If an exchange has already started from this opening, saving keeps the
                                     current version and creates a new one, so those exchanges stay unchanged.
@@ -366,6 +399,7 @@ function OpeningPage() {
                             <>
                                 <TimeLine text={service.timeCommitment} />
                                 <p className="xc-about-text">{service.description}</p>
+                                {!canAccept && <RequirementsList items={service.requirements} />}
                                 <ExactSpot key={openingId} point={service.point} />
                             </>
                         )}
@@ -379,8 +413,11 @@ function OpeningPage() {
                         <div className="xc-page-section">
                             <p className="xc-page-section-heading">Awaiting your confirmation</p>
                             <div className="service-pending" style={{ marginTop: 0 }}>
-                                {service.pendingAcceptances.map((p) => (
-                                    <div key={p.accepter_id} className="service-pending-row">
+                                {service.pendingAcceptances.map((p) => {
+                                    const ticks = service.acceptanceTicks[p.accepter_id];
+                                    const unticked = ticks?.missing || [];
+                                    return (
+                                    <div key={p.accepter_id} className={`service-pending-row${ticks ? ' vol-has-ticks' : ''}`}>
                                         <span className="service-pending-name">
                                             👤{' '}
                                             {p.acting_user_id ? (
@@ -402,11 +439,15 @@ function OpeningPage() {
                                             )}
                                         </span>
                                         <span className="service-pending-actions">
-                                            <button className="service-confirm-btn" disabled={busy} onClick={() => handleConfirm(p.accepter_id)}>✓ Confirm</button>
+                                            <button className="service-confirm-btn" disabled={busy || unticked.length > 0}
+                                                    title={unticked.length ? 'Waiting for them to tick everything it asks' : undefined}
+                                                    onClick={() => handleConfirm(p.accepter_id)}>✓ Confirm</button>
                                             <button className="service-reject-btn" disabled={busy} onClick={() => handleReject(p.accepter_id)}>Decline</button>
                                         </span>
+                                        {ticks && <TicksShown ticks={ticks.ticks} missing={unticked} who={p.acting_user_name || p.accepter_name} />}
                                     </div>
-                                ))}
+                                    );
+                                })}
                             </div>
                         </div>
                     )}
@@ -429,8 +470,12 @@ function OpeningPage() {
                                 </select>
                             </label>
                         )}
+                        {canAccept && service.requirements.length > 0 && (
+                            <TickList items={service.requirements} ticked={ticked} onChange={setTicked} disabled={busy} />
+                        )}
                         {canAccept && (
-                            <button className="xc-action-btn xc-action-advance" style={{ marginTop: '0.8em' }} disabled={busy} onClick={handleAccept}>
+                            <button className="xc-action-btn xc-action-advance" style={{ marginTop: '0.8em' }}
+                                    disabled={busy || service.requirements.some((r) => !ticked.includes(r))} onClick={handleAccept}>
                                 {service.type === 'offer' ? '✓ Accept this Offer' : '✓ Fulfil this Need'}
                             </button>
                         )}
@@ -439,6 +484,17 @@ function OpeningPage() {
                                 <p style={{ fontSize: '0.85rem', color: 'var(--ink-faint)', marginTop: '0.8em' }}>
                                     ⏳ Awaiting confirmation from {service.provider}
                                 </p>
+                                {myMissing.length > 0 && (
+                                    <>
+                                        <TickList items={myMissing} ticked={ticked} onChange={setTicked} disabled={busy}
+                                                  lead="It asks for more since you accepted. Tick these so it can be confirmed" />
+                                        <button type="button" className="xc-action-btn xc-action-advance" style={{ marginTop: '0.5em' }}
+                                                disabled={busy || myMissing.some((m) => !ticked.includes(m))}
+                                                onClick={() => handleTickMore(myMissing)}>
+                                            Send my ticks
+                                        </button>
+                                    </>
+                                )}
                                 {/* Changed your mind? Until the provider confirms, it's yours to take back. */}
                                 <button
                                     type="button"

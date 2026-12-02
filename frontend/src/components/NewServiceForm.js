@@ -11,6 +11,8 @@ import { placeProblem, toPayload } from '../utils/places';
 import { SharePicker } from './Sharing';
 import { shareChoices } from '../utils/sharing';
 import { KindPicker, TimeCommitment } from './KindFields';
+import { RequirementsField } from './Requirements';
+import { parseLines, requirementsProblem } from '../utils/requirements';
 import '../styles/Sharing.css';
 
 // `actingAs` (optional): { id, name, sphereId, sphereName, projectName } — when
@@ -40,6 +42,7 @@ function NewServiceForm({ isVisible, onSuccess, actingAs = null }) {
     const [posted, setPosted] = useState(0);            // a fresh picker for each opening
     const [kind, setKind] = useState('');
     const [timeCommitment, setTimeCommitment] = useState('');
+    const [reqs, setReqs] = useState('');
     const [alsoIn, setAlsoIn] = useState([]);
 
     useEffect(() => {
@@ -70,6 +73,9 @@ function NewServiceForm({ isVisible, onSuccess, actingAs = null }) {
         if (!formData.title.trim()) { setError('Title is required.'); return; }
         const wrongPlace = placeProblem(place);
         if (wrongPlace) { setError(wrongPlace); return; }
+        const requirements = parseLines(reqs);
+        const reqsWrong = requirementsProblem(requirements);
+        if (reqsWrong) { setError(reqsWrong); return; }
         setSubmitting(true);
         setError('');
         try {
@@ -83,6 +89,7 @@ function NewServiceForm({ isVisible, onSuccess, actingAs = null }) {
                 cadence: formData.cadence,
                 kind,
                 time_commitment: kind === 'help' && timeCommitment.trim() ? timeCommitment.trim() : undefined,
+                requirements: requirements.length ? requirements : undefined,
                 also_sphere_ids: !simple && formData.sphere_id && alsoIn.length ? alsoIn : undefined,
                 status: 'Posted',
                 acting_as_id: actingAs?.id || undefined,
@@ -110,6 +117,7 @@ function NewServiceForm({ isVisible, onSuccess, actingAs = null }) {
             setPlace(null);
             setKind('');
             setTimeCommitment('');
+            setReqs('');
             setAlsoIn([]);
             setPosted((n) => n + 1);
             setSuccess(true);
@@ -186,6 +194,8 @@ function NewServiceForm({ isVisible, onSuccess, actingAs = null }) {
                         style={{ width: '100%', resize: 'vertical' }}
                     />
                 </div>
+
+                {!simple && <RequirementsField id="nsf-reqs" value={reqs} onChange={setReqs} />}
 
                 <div>
                     <label htmlFor="nsf-sphere">Sphere</label>

@@ -22,6 +22,7 @@ import '../styles/Exchange.css';
 import '../styles/MeaningTrail.css';
 import '../styles/ValueCardChip.css';
 import '../styles/Messages.css';
+import { TicksShown } from '../components/Requirements';
 
 const fmtDate = (val) => formatServerDate(val);
 
@@ -371,6 +372,12 @@ function ExchangePage() {
                                             ? "A loan. Mark the exchange finished when it's back."
                                             : 'This was a loan.'}
                                     </p>
+                                )}
+                                {xc.ticks?.length > 0 && (
+                                    <div className="vol-reqs">
+                                        <p className="vol-reqs-lead">Ticked before taking it up</p>
+                                        <TicksShown ticks={xc.ticks} />
+                                    </div>
                                 )}
                                 {xc.is_finished && (
                                     <p className="xc-finished-note">✓ This exchange is finished — its details are now locked.</p>
