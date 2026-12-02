@@ -1543,7 +1543,15 @@ paths:
                 project_name: { type: string }
                 image_key: { type: string }
                 cadence: { type: string, enum: [single, perpetual] }
-                borrow: { type: boolean, description: "A loan: an offer to lend, or a need to borrow" }
+                borrow: { type: boolean, description: "A loan: an offer to lend, or a need to borrow. Older apps; kind wins" }
+                kind:
+                  type: string
+                  enum: [help, give, lend]
+                  description: "What it is about: time and help, a thing to give, a thing to lend. Absent: not said"
+                time_commitment:
+                  type: string
+                  maxLength: 60
+                  description: 'Help only: about how much time, in words ("about 2 h a week", "one-off, 4 h")'
                 also_sphere_ids:
                   type: array
                   items: { type: string, format: uuid }
@@ -1591,6 +1599,7 @@ paths:
         - { name: before, in: query, schema: { type: string }, description: "The cursor a page gave as next" }
         - { name: type, in: query, schema: { type: string, enum: [offer, need] } }
         - { name: loans, in: query, schema: { type: boolean } }
+        - { name: kind, in: query, schema: { type: string, enum: [help, give, lend, things] }, description: "things: give or lend" }
         - { name: demo, in: query, schema: { type: string, enum: [real, demo] } }
         - { name: sphere, in: query, schema: { type: string, format: uuid } }
         - { name: km, in: query, schema: { type: integer }, description: "Within this many km of the caller's place" }
@@ -1610,6 +1619,9 @@ paths:
   /api/openings/{service_id}:
     patch:
       summary: "Edit an opening (its provider); once it has exchanges the edit becomes a new version"
+      description: >-
+        Any of title, description, values, kind, time_commitment, borrow (older apps: true makes it
+        a loan, false a gift).
       operationId: editOpening
       tags: [Openings]
       parameters:
@@ -4354,6 +4366,9 @@ components:
         image: { type: string, nullable: true, description: Base64-encoded. }
         acting_user_id: { type: string, format: uuid, nullable: true }
         acting_user: { type: string, nullable: true }
+        borrow: { type: boolean, description: "A loan (kind lend)" }
+        kind: { type: string, enum: [help, give, lend], nullable: true, description: "Null: not said (older openings)" }
+        time_commitment: { type: string, nullable: true, description: "Help only" }
 
     OpeningEnriched:
       allOf:

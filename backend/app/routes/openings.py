@@ -2,7 +2,7 @@ import logging
 import uuid
 from flask import request, jsonify, current_app as app
 from app.db import session
-from app.models.openings import Service
+from app.models.openings import GIVE, KINDS, LEND, Service, kind_fields
 from app.models.user import User
 from app.models.meaning_trail import MeaningTrail
 from app.models.spheres import Sphere
@@ -103,15 +103,43 @@ def _shared_spheres(sight, home, wanted, already=frozenset()):
     return ids, None
 
 
+TIME_COMMITMENT_MAX = 60
+
+
+def _kind_and_time(data, was=None):
+    """({kind, borrow, time_commitment} as given, None), or (None, message). `was`: the opening being edited.
+    `kind` wins; an app that only knows `borrow` still says a loan (True) or not a loan (False)."""
+    kind = data['kind'] if 'kind' in data else (was.kind if was else None)
+    if 'kind' in data and kind is not None and kind not in KINDS:
+        return None, 'An opening is about help, a thing to give or a thing to lend.'
+    if 'kind' not in data and 'borrow' in data:
+        if not isinstance(data['borrow'], bool):
+            return None, 'Is it a loan or not?'
+        if data['borrow']:
+            kind = LEND
+        elif kind == LEND or (was and was.borrow):
+            kind = GIVE
+    said = data['time_commitment'] if 'time_commitment' in data else (was.time_commitment if was else None)
+    if said is not None and not isinstance(said, str):
+        return None, 'Say the time it takes in words, like "about 2 h a week".'
+    said = ' '.join((said or '').split()) or None
+    if said and len(said) > TIME_COMMITMENT_MAX:
+        return None, f'Say the time it takes in {TIME_COMMITMENT_MAX} characters or fewer.'
+    if not kind:
+        return {'kind': None, 'borrow': False, 'time_commitment': None}, None
+    return kind_fields(kind, said), None
+
+
 def _clean_new_opening(data, user_id):
     """(data ready to store, None), or (None, (message, status))."""
     out = {k: v for k, v in data.items() if k not in SERVER_SET}
     out['type'] = data.get('type') or 'offer'
     if out['type'] not in OPENING_TYPES:
         return None, ('An opening is an offer or a need', 400)
-    if data.get('borrow') is not None and not isinstance(data['borrow'], bool):
-        return None, ('Is it a loan or not?', 400)
-    out['borrow'] = data.get('borrow') is True
+    kind, wrong = _kind_and_time(data)
+    if wrong:
+        return None, (wrong, 400)
+    out.update(kind)
     sight = Sight(user_id)
     if data.get('sphere_id'):
         sphere = Sphere.get_by_id(data['sphere_id'])
@@ -363,10 +391,16 @@ def edit_opening(service_id, user_id=None):
             edits['description'] = data.get('description') or ''
         if 'values' in data and isinstance(data['values'], list):
             edits['values'] = data['values']
-        if 'borrow' in data:
-            if not isinstance(data['borrow'], bool):
-                return jsonify({'message': 'Is it a loan or not?'}), 400
-            edits['borrow'] = data['borrow']
+        if {'kind', 'borrow', 'time_commitment'} & set(data):
+            kind, wrong = _kind_and_time(data, was=service)
+            if wrong:
+                return jsonify({'message': wrong}), 400
+            edits.update({k: v for k, v in kind.items()
+                          if v != {'kind': service.kind, 'borrow': service.borrow,
+                                   'time_commitment': service.time_commitment}[k]})
+            if not edits:
+                return jsonify({'message': 'Opening updated', 'versioned': False,
+                                'service': service.to_dict(include_image=False)}), 200
         if not edits:
             return jsonify({'message': 'No editable fields provided'}), 400
 
@@ -406,6 +440,9 @@ def _page_of_openings(viewer):
     sight = Sight(viewer)
     kind, words = args.get('type'), (args.get('q') or '').strip().lower()
     loans, demo = args.get('loans') in ('1', 'true', 'yes'), args.get('demo')
+    about = args.get('kind')
+    if about and about not in (*KINDS, 'things'):
+        return jsonify({'message': 'Help, give, lend or things.'}), 400
     origin = places.of_person(viewer) if near else None
     if near and not origin:
         return jsonify({'openings': [], 'next': None, 'no_place': True}), 200
@@ -415,6 +452,10 @@ def _page_of_openings(viewer):
         if kind in ('offer', 'need') and s.type != kind:
             return False
         if loans and not s.borrow:
+            return False
+        if about == 'things' and s.kind not in (GIVE, LEND):
+            return False
+        if about in KINDS and s.kind != about:
             return False
         if demo in ('real', 'demo') and bool(is_demo_sphere(s.sphere_id)) != (demo == 'demo'):
             return False

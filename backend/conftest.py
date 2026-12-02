@@ -289,6 +289,14 @@ class Person:
         r = self.client.post(path, headers=self.headers, json=json if json is not None else {})
         return r.status_code, r.get_json(silent=True)
 
+    def patch(self, path, json=None):
+        r = self.client.patch(path, headers=self.headers, json=json if json is not None else {})
+        return r.status_code, r.get_json(silent=True)
+
+    def delete(self, path):
+        r = self.client.delete(path, headers=self.headers)
+        return r.status_code, r.get_json(silent=True)
+
     def told(self, kind):
         return [n for n in self.get('/api/notifications')[1]['notifications'] if n['type'] == kind]
 

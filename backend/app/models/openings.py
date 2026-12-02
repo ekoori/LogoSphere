@@ -13,6 +13,15 @@ from app.db import session as cassandra_session
 from app.utils import ai_pictures, image_store, places
 
 
+HELP, GIVE, LEND = 'help', 'give', 'lend'
+KINDS = (HELP, GIVE, LEND)
+
+
+def kind_fields(kind, time_commitment=None):
+    """The stored columns for a kind: `borrow` follows it, so older apps and filters keep reading loans right."""
+    return {'kind': kind, 'borrow': kind == LEND, 'time_commitment': time_commitment if kind == HELP else None}
+
+
 def _feed(service_or_id):
     """Keep the openings list in step (app/utils/openings_feed.py). Never fails a write: start-up repairs."""
     try:
@@ -30,8 +39,11 @@ class Service:
                  acting_user_id=None, acting_user_name=None,
                  version=1, is_current=True, replaces_service_id=None,
                  image_ref_service_id=None, has_image=None, image_object=None, place=None,
-                 borrow=None, shared_with=None):
-        self.borrow = bool(borrow)                      # a loan: it comes back
+                 borrow=None, shared_with=None, kind=None, time_commitment=None):
+        # What it is about: time and help, a thing to give, a thing to lend. None: not said (older openings).
+        self.kind = kind if kind in KINDS else (LEND if borrow else None)
+        self.borrow = bool(borrow) or self.kind == LEND  # a loan: it comes back
+        self.time_commitment = time_commitment if self.kind == HELP else None
         self.shared_with = set(shared_with or ())       # spheres beside its own
         self.place = place          # JSON (app/utils/places.py); to_dict tells only its words
         self.service_id = service_id
@@ -118,6 +130,8 @@ class Service:
             'is_current': self.is_current,
             'replaces_service_id': str(self.replaces_service_id) if self.replaces_service_id else None,
             'borrow': self.borrow,
+            'kind': self.kind,
+            'time_commitment': self.time_commitment,
         }
 
     @classmethod
@@ -144,7 +158,10 @@ class Service:
         elif not isinstance(acting_user_id, uuid.UUID):
             acting_user_id = None
         acting_user_name = data.get('acting_user_name')
-        borrow, shared_with = bool(data.get('borrow')), set(data.get('shared_with') or ())
+        kind = data.get('kind') if data.get('kind') in KINDS else (LEND if data.get('borrow') else None)
+        stored = kind_fields(kind, data.get('time_commitment')) if kind else {
+            'kind': None, 'borrow': False, 'time_commitment': None}
+        borrow, shared_with = stored['borrow'], set(data.get('shared_with') or ())
 
         # Look up provider name from users table if not supplied by the client.
         if not provider_name:
@@ -162,18 +179,20 @@ class Service:
         query = """
         INSERT INTO services (service_id, type, title, description, provider_id, provider_name,
                               sphere_id, sphere_name, status, created_at, values, likes, project_name,
-                              image_key, cadence, acting_user_id, acting_user_name, borrow, shared_with)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                              image_key, cadence, acting_user_id, acting_user_name, borrow, shared_with,
+                              kind, time_commitment)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """
         cassandra_session.execute(query, (
             service_id, type_, title, description, provider_id, provider_name,
             sphere_id, sphere_name, status, created_at, values, 0, project_name, image_key, cadence,
-            acting_user_id, acting_user_name, borrow, shared_with or None
+            acting_user_id, acting_user_name, borrow, shared_with or None, stored['kind'], stored['time_commitment']
         ))
         made = cls(service_id, type_, title, description, provider_id, provider_name,
                    sphere_id, sphere_name, status, values, 0, project_name, image_key, cadence,
                    created_at=created_at, acting_user_id=acting_user_id, acting_user_name=acting_user_name,
-                   borrow=borrow, shared_with=shared_with, is_current=True)
+                   borrow=borrow, shared_with=shared_with, is_current=True, kind=stored['kind'],
+                   time_commitment=stored['time_commitment'])
         _feed(made)
         return made
 
@@ -198,6 +217,8 @@ class Service:
             place=getattr(r, 'place', None),
             borrow=getattr(r, 'borrow', None),
             shared_with=getattr(r, 'shared_with', None),
+            kind=getattr(r, 'kind', None),
+            time_commitment=getattr(r, 'time_commitment', None),
         )
 
     # Every column except the banner blob - the marketplace list never needs it.
@@ -205,10 +226,12 @@ class Service:
                   "sphere_name, status, values, likes, project_name, image_key, cadence, accepted_by, "
                   "accepted_by_name, created_at, accepted_at, in_progress_at, completed_at, "
                   "acting_user_id, acting_user_name, version, is_current, replaces_service_id, "
-                  "image_ref_service_id, has_image, image_object, place, borrow, shared_with")
+                  "image_ref_service_id, has_image, image_object, place, borrow, shared_with, kind, time_commitment")
 
     DDL = ('ALTER TABLE services ADD IF NOT EXISTS borrow boolean',
-           'ALTER TABLE services ADD IF NOT EXISTS shared_with set<uuid>')
+           'ALTER TABLE services ADD IF NOT EXISTS shared_with set<uuid>',
+           'ALTER TABLE services ADD IF NOT EXISTS kind text',
+           'ALTER TABLE services ADD IF NOT EXISTS time_commitment text')
 
     @classmethod
     def ensure_columns(cls):
@@ -321,7 +344,7 @@ class Service:
         _feed(service_id)
 
     # ── Versioning (edit history for openings tied to an exchange) ─────────────
-    _EDITABLE = ('title', 'description', 'values', 'borrow')
+    _EDITABLE = ('title', 'description', 'values', 'borrow', 'kind', 'time_commitment')
 
     @classmethod
     def has_related_exchange(cls, service_id):
@@ -363,13 +386,15 @@ class Service:
             """INSERT INTO services (service_id, type, title, description, provider_id,
                provider_name, sphere_id, sphere_name, status, created_at, values, likes,
                project_name, image_key, cadence, acting_user_id, acting_user_name,
-               version, is_current, replaces_service_id, image_ref_service_id, place, borrow, shared_with)
-               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+               version, is_current, replaces_service_id, image_ref_service_id, place, borrow, shared_with,
+               kind, time_commitment)
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
             [new_id, old.type, title, description, old.provider_id, old.provider_name,
              old.sphere_id, old.sphere_name, 'Posted', created_at, values or [], 0,
              old.project_name, old.image_key, old.cadence, old.acting_user_id,
              old.acting_user_name, (old.version or 1) + 1, True, old.service_id, image_ref, old.place,
-             edits.get('borrow', old.borrow), old.shared_with or None])
+             edits.get('borrow', old.borrow), old.shared_with or None,
+             edits.get('kind', old.kind), edits.get('time_commitment', old.time_commitment)])
         # Freeze the previous version so it no longer appears as the live opening.
         cassandra_session.execute(
             "UPDATE services SET is_current = false WHERE service_id = %s", [old.service_id])
