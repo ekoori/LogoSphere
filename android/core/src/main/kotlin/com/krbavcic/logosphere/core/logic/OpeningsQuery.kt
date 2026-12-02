@@ -11,7 +11,9 @@ data class OpeningsQuery(val type: Int = 0, val sphere: String? = null, val near
         when (type) {
             1 -> put("type", "offer")
             2 -> put("type", "need")
-            3 -> put("loans", "1")
+            3 -> put("kind", "help")
+            4 -> put("kind", "things")
+            5 -> put("loans", "1")
         }
         when (sphere) {
             null -> Unit

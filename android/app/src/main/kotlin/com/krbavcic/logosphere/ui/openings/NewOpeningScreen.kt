@@ -63,7 +63,7 @@ import com.krbavcic.logosphere.ui.common.rememberPicturePicker
 import com.krbavcic.logosphere.core.logic.PlaceDraft
 import com.krbavcic.logosphere.core.logic.Places
 import com.krbavcic.logosphere.core.logic.Sharing
-import com.krbavcic.logosphere.ui.common.CheckRow
+import com.krbavcic.logosphere.core.logic.Kinds
 import com.krbavcic.logosphere.ui.common.SharePicker
 import com.krbavcic.logosphere.ui.common.PlaceDraftSaver
 import com.krbavcic.logosphere.ui.common.PlacePicker
@@ -108,6 +108,10 @@ class NewOpeningViewModel(
     }
 
     fun post(opening: NewOpening, picture: Uri?, place: PlaceDraft) {
+        if (opening.kind == null) {
+            say("Say what it is: time and help, or a thing.")
+            return
+        }
         if (opening.title.isBlank()) {
             say("Give it a title.")
             return
@@ -177,7 +181,8 @@ fun NewOpeningScreen(actingAsKind: CommunityKind? = null, actingAsId: String? = 
     var sphereId by rememberSaveable { mutableStateOf<String?>(null) }
     var projectName by rememberSaveable { mutableStateOf<String?>(null) }
     var where by rememberSaveable(stateSaver = PlaceDraftSaver) { mutableStateOf(PlaceDraft()) }
-    var borrow by rememberSaveable { mutableStateOf(false) }
+    var kind by rememberSaveable { mutableStateOf<String?>(null) }
+    var time by rememberSaveable { mutableStateOf("") }
     var alsoIn by rememberSaveable { mutableStateOf(listOf<String>()) }
     val simple = LocalSimple.current
 
@@ -217,6 +222,7 @@ fun NewOpeningScreen(actingAsKind: CommunityKind? = null, actingAsId: String? = 
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                KindChooser(type == 0, kind, { kind = it })
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
@@ -236,12 +242,12 @@ fun NewOpeningScreen(actingAsKind: CommunityKind? = null, actingAsId: String? = 
                         .fillMaxWidth()
                         .heightIn(min = 120.dp),
                 )
-                CheckRow(Sharing.loanQuestion(type == 0), borrow, { borrow = it })
                 SegmentedTabs(listOf("One-time", "Ongoing"), cadence, { cadence = it })
                 MetaText(
                     if (cadence == 0) "Closes once you confirm someone." else "Stays open and can be accepted again and again — like lessons.",
                     maxLines = 2,
                 )
+                if (kind == Kinds.HELP) TimeField(time, { time = it })
                 Picker(
                     label = "Sphere",
                     choices = listOf(Choice(null, "None — visible to everyone")) + places.spheres.map { Choice(it.id, it.name) },
@@ -282,7 +288,8 @@ fun NewOpeningScreen(actingAsKind: CommunityKind? = null, actingAsId: String? = 
                                 sphereName = sphere?.name,
                                 projectName = projectName,
                                 actingAsId = places.actingAs?.id,
-                                borrow = borrow,
+                                kind = kind,
+                                timeCommitment = Kinds.timeToSend(kind, time),
                                 alsoSphereIds = alsoIn.filter { id -> shareable.any { it.id == id } },
                             ),
                             picture,

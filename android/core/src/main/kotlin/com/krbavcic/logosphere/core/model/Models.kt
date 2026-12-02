@@ -221,9 +221,15 @@ data class Opening(
     @SerialName("contact_id") val contactId: String? = null,
     /** A loan: an offer to lend, or a need to borrow. */
     val borrow: Boolean = false,
+    /** What it is about: help, give or lend ([com.krbavcic.logosphere.core.logic.Kinds]); null on older openings. */
+    @SerialName("kind") val kindSaid: String? = null,
+    /** Help only: about how much time, in words. */
+    @SerialName("time_commitment") val timeCommitment: String? = null,
     /** Spheres it's shared with beside its own: those the viewer is in (all, for who runs it). */
     @SerialName("shared_with") val sharedWith: List<GroupSummary> = emptyList(),
 ) {
+    /** An older opening's loan reads as lend. */
+    val kind: String? get() = kindSaid ?: if (borrow) "lend" else null
     val isOffer: Boolean get() = type != "need"
     val isPerpetual: Boolean get() = cadence == "perpetual"
     val sphereName: String? get() = spheres.firstOrNull()
@@ -246,10 +252,16 @@ data class NewOpening(
     val projectName: String?,
     /** Posted on behalf of a sphere, alliance or project the member manages. */
     val actingAsId: String? = null,
-    val borrow: Boolean = false,
+    /** help, give or lend ([com.krbavcic.logosphere.core.logic.Kinds]). */
+    val kind: String? = null,
+    /** Help only: about how much time, in words. */
+    val timeCommitment: String? = null,
     /** Spheres to share it with beside its own. */
     val alsoSphereIds: List<String> = emptyList(),
 )
+
+/** What an opening is about and the time help takes, as an edit sends them (null kind: not said). */
+data class KindChange(val kind: String?, val timeCommitment: String?)
 
 /** `PATCH /api/openings/<id>`: once an exchange links to an opening, an edit makes a new version. */
 @Serializable

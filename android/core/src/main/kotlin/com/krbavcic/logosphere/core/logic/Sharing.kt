@@ -5,12 +5,8 @@ import com.krbavcic.logosphere.core.model.Exchange
 import com.krbavcic.logosphere.core.model.GroupSummary
 import com.krbavcic.logosphere.core.model.Opening
 
-/** An opening in more spheres than its own, and loans: the site's utils/sharing.js. */
+/** An opening in more spheres than its own, and loans (their words are in [Kinds]): the site's utils/sharing.js. */
 object Sharing {
-    fun loanLabel(isOffer: Boolean): String = if (isOffer) "To lend" else "To borrow"
-
-    fun loanQuestion(isOffer: Boolean): String = if (isOffer) "It's a loan: I'd like it back" else "I only need to borrow it"
-
     /** Its own sphere, or one it was shared with. */
     fun isIn(opening: Opening, sphereId: String?): Boolean =
         sphereId != null && (opening.sphereId == sphereId || opening.sharedWith.any { it.id == sphereId })

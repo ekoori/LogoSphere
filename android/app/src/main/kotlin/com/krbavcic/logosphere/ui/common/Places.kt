@@ -353,3 +353,15 @@ fun ExactSpot(point: GeoPoint?, modifier: Modifier = Modifier) {
         },
     ) { Text("See the spot on a map") }
 }
+
+/** How much time a help opening takes, as a card or page shows it. */
+@Composable
+fun TimeLine(time: String?, modifier: Modifier = Modifier) {
+    if (time.isNullOrBlank()) return
+    Text(
+        "⏱ $time",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier,
+    )
+}

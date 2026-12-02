@@ -93,7 +93,9 @@ import com.krbavcic.logosphere.core.model.ReportOf
 import com.krbavcic.logosphere.ui.common.ReportLink
 import com.krbavcic.logosphere.core.logic.Sharing
 import com.krbavcic.logosphere.core.model.GroupSummary
-import com.krbavcic.logosphere.ui.common.CheckRow
+import com.krbavcic.logosphere.ui.common.TimeLine
+import com.krbavcic.logosphere.core.logic.Kinds
+import com.krbavcic.logosphere.core.model.KindChange
 import com.krbavcic.logosphere.ui.common.ShareDialog
 
 data class OpeningData(
@@ -193,18 +195,21 @@ class OpeningViewModel(private val app: AppContainer, private val id: String) : 
      * Once an exchange links to the opening, the server keeps it as it was and saves the edit as a
      * new version, whether the words changed or only the place: follow to whichever is current.
      */
-    fun edit(title: String, description: String, borrow: Boolean, place: PlaceDraft?, onDone: () -> Unit) {
+    fun edit(title: String, description: String, kind: String?, time: String, place: PlaceDraft?, onDone: () -> Unit) {
         if (title.isBlank()) {
             say("The title can't be empty.")
             return
         }
         place?.problem?.let { return say(it) }
         val was = current?.opening ?: return
+        val sendTime = Kinds.timeToSend(kind, time)
+        // Only what changed: an old opening that never said its kind keeps not saying it.
+        val kindChange = if (kind != null && (kind != was.kind || sendTime != was.timeCommitment)) KindChange(kind, sendTime) else null
         act {
             var latest = id
             try {
-                if (title.trim() != was.title || description != was.description.orEmpty() || borrow != was.borrow) {
-                    val result = app.api.editOpening(id, title, description, borrow)
+                if (title.trim() != was.title || description != was.description.orEmpty() || kindChange != null) {
+                    val result = app.api.editOpening(id, title, description, kindChange)
                     if (result.versioned) result.service?.id?.let { latest = it }
                 }
                 if (place?.changed == true) app.api.savePlace(Places.OPENINGS, latest, place).id?.let { latest = it }
@@ -298,7 +303,7 @@ private fun OpeningContent(data: OpeningData, vm: OpeningViewModel, busy: Boolea
                 ) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         OpeningTypePill(opening.isOffer)
-                        if (opening.borrow) QuietPill(Sharing.loanLabel(opening.isOffer))
+                        Kinds.badge(opening.kind, opening.isOffer)?.let { QuietPill(it) }
                         if (opening.isPerpetual) QuietPill("↻ Ongoing")
                         if (opening.version > 1) QuietPill("Version ${opening.version}")
                         if (opening.isDemo) DemoTag()
@@ -369,10 +374,11 @@ private fun OpeningContent(data: OpeningData, vm: OpeningViewModel, busy: Boolea
                     EditOpeningForm(
                         opening,
                         busy,
-                        onSave = { title, description, borrow, place -> vm.edit(title, description, borrow, place) { editing = false } },
+                        onSave = { title, description, kind, time, place -> vm.edit(title, description, kind, time, place) { editing = false } },
                         onCancel = { editing = false },
                     )
                 } else {
+                    TimeLine(opening.timeCommitment)
                     opening.description?.takeIf { it.isNotBlank() }?.let {
                         Text(it, style = MaterialTheme.typography.bodyLarge)
                     }
@@ -572,7 +578,7 @@ private fun ActionsCard(data: OpeningData, vm: OpeningViewModel, busy: Boolean, 
 private fun EditOpeningForm(
     opening: Opening,
     busy: Boolean,
-    onSave: (String, String, Boolean, PlaceDraft?) -> Unit,
+    onSave: (String, String, String?, String, PlaceDraft?) -> Unit,
     onCancel: () -> Unit,
 ) {
     val api = LocalAppContainer.current.api
@@ -592,7 +598,8 @@ private fun EditOpeningForm(
     }
     var title by rememberSaveable(opening.id) { mutableStateOf(opening.title) }
     var description by rememberSaveable(opening.id) { mutableStateOf(opening.description.orEmpty()) }
-    var borrow by rememberSaveable(opening.id) { mutableStateOf(opening.borrow) }
+    var kind by rememberSaveable(opening.id) { mutableStateOf(opening.kind) }
+    var time by rememberSaveable(opening.id) { mutableStateOf(opening.timeCommitment.orEmpty()) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedTextField(
             value = title,
@@ -609,14 +616,15 @@ private fun EditOpeningForm(
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
         )
-        CheckRow(Sharing.loanQuestion(opening.isOffer), borrow, { borrow = it })
+        KindChooser(opening.isOffer, kind, { kind = it })
+        if (kind == Kinds.HELP) TimeField(time, { time = it })
         if (placeLoaded || placeFailed) PlaceFields(place.takeIf { placeLoaded }, { place = it }, "Where")
         MetaText(
             "Once an exchange has come from this opening, saving keeps this version as it was and makes a new one.",
             maxLines = 3,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { onSave(title, description, borrow, place.takeIf { placeLoaded }) }, enabled = title.isNotBlank() && !busy) { Text("Save changes") }
+            Button(onClick = { onSave(title, description, kind, time, place.takeIf { placeLoaded }) }, enabled = title.isNotBlank() && !busy) { Text("Save changes") }
             TextButton(onClick = onCancel, enabled = !busy) { Text("Cancel") }
         }
     }

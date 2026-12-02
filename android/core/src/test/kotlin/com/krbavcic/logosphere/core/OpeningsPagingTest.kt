@@ -34,7 +34,9 @@ class OpeningsPagingTest {
         assertEquals(mapOf("limit" to "30"), OpeningsQuery().params())
         assertEquals(mapOf("limit" to "30", "type" to "need", "demo" to "demo", "km" to "5"),
             OpeningsQuery(type = 2, sphere = OpeningsQuery.DEMO, near = 5).params())
-        assertEquals(mapOf("limit" to "30", "loans" to "1", "sphere" to "s1"), OpeningsQuery(type = 3, sphere = "s1").params())
+        assertEquals(mapOf("limit" to "30", "loans" to "1", "sphere" to "s1"), OpeningsQuery(type = 5, sphere = "s1").params())
+        assertEquals(mapOf("limit" to "30", "kind" to "help"), OpeningsQuery(type = 3).params())
+        assertEquals(mapOf("limit" to "30", "kind" to "things"), OpeningsQuery(type = 4).params())
     }
 
     @Test

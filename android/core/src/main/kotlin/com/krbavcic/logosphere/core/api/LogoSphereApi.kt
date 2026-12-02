@@ -19,6 +19,7 @@ import com.krbavcic.logosphere.core.model.ExchangeLikeResult
 import com.krbavcic.logosphere.core.model.GraphEdge
 import com.krbavcic.logosphere.core.model.GroupGovernance
 import com.krbavcic.logosphere.core.model.JoinResult
+import com.krbavcic.logosphere.core.model.KindChange
 import com.krbavcic.logosphere.core.model.JudgementResult
 import com.krbavcic.logosphere.core.model.LikeTarget
 import com.krbavcic.logosphere.core.model.LoginResponse
@@ -605,7 +606,8 @@ class LogoSphereApi(
             put("sphere_name", opening.sphereName)
             put("project_name", opening.projectName)
             put("status", "Posted")
-            put("borrow", opening.borrow)
+            opening.kind?.let { put("kind", it) }
+            opening.timeCommitment?.let { put("time_commitment", it) }
             if (opening.alsoSphereIds.isNotEmpty()) {
                 put("also_sphere_ids", buildJsonArray { opening.alsoSphereIds.forEach { add(JsonPrimitive(it)) } })
             }
@@ -614,13 +616,19 @@ class LogoSphereApi(
         return post<JsonObject>("/api/openings", body)["service_id"]?.jsonPrimitive?.content.orEmpty()
     }
 
-    /** Title, description, whether it's a loan. Once an exchange links to the opening, this makes a new version. */
-    suspend fun editOpening(id: String, title: String, description: String, borrow: Boolean? = null): OpeningEditResult = patch(
+    /**
+     * Title, description and, when [kind] is given, what it is about and its time. Once an exchange links
+     * to the opening, this makes a new version.
+     */
+    suspend fun editOpening(id: String, title: String, description: String, kind: KindChange? = null): OpeningEditResult = patch(
         "/api/openings/$id",
         buildJsonObject {
             put("title", title.trim())
             put("description", description)
-            if (borrow != null) put("borrow", borrow)
+            if (kind != null) {
+                put("kind", kind.kind)
+                put("time_commitment", kind.timeCommitment)
+            }
         },
     )
 

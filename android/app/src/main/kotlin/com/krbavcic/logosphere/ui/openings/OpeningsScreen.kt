@@ -157,7 +157,7 @@ fun OpeningsScreen() {
     val navigator = LocalNavigator.current
     val state by vm.state.collectAsStateWithLifecycle()
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
-    var type by rememberSaveable { mutableIntStateOf(0) } // all, offers, needs, loans
+    var type by rememberSaveable { mutableIntStateOf(0) } // all, offers, needs, help, things, loans
     var sphereId by rememberSaveable { mutableStateOf<String?>(null) }
     var near by rememberSaveable { mutableStateOf<String?>(null) } // km from your place
     LaunchedEffect(type, sphereId, near) { vm.choose(OpeningsQuery(type, sphereId, near?.toIntOrNull())) }
@@ -224,7 +224,7 @@ fun OpeningsScreen() {
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            SegmentedTabs(listOf("All", "Offers", "Needs", "To lend or borrow"), type, { type = it })
+                            SegmentedTabs(listOf("All", "Offers", "Needs", "Help", "Things", "To lend or borrow"), type, { type = it })
                             if (data.spheres.isNotEmpty()) {
                                 FilterMenuChip(
                                     choices = listOf(

@@ -83,10 +83,10 @@ class SharingTest {
     @Test
     fun postingSendsTheLoanAndTheSpheres() = runTest {
         server.enqueue(MockResponse().setBody("""{"service_id":"o"}"""))
-        val new = NewOpening("offer", "single", "Ladder", "", "home", "Home", null, borrow = true, alsoSphereIds = listOf("hill"))
+        val new = NewOpening("offer", "single", "Ladder", "", "home", "Home", null, kind = "lend", alsoSphereIds = listOf("hill"))
         assertEquals("o", api.createOpening(new))
         val sent = LogoSphereJson.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
-        assertEquals("true", sent["borrow"]!!.jsonPrimitive.content)
+        assertEquals("lend", sent["kind"]!!.jsonPrimitive.content)
         assertEquals(listOf("hill"), sent["also_sphere_ids"]!!.jsonArray.map { it.jsonPrimitive.content })
     }
 

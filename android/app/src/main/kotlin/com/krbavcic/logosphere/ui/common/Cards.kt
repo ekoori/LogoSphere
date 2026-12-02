@@ -36,7 +36,7 @@ import com.krbavcic.logosphere.core.logic.ExchangeRules
 import com.krbavcic.logosphere.core.logic.Messaging
 import com.krbavcic.logosphere.core.logic.OpeningRules
 import com.krbavcic.logosphere.core.logic.Parties
-import com.krbavcic.logosphere.core.logic.Sharing
+import com.krbavcic.logosphere.core.logic.Kinds
 import com.krbavcic.logosphere.core.logic.Party
 import com.krbavcic.logosphere.core.model.CommunityKind
 import com.krbavcic.logosphere.core.model.Exchange
@@ -181,7 +181,7 @@ fun OpeningCard(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     OpeningTypePill(opening.isOffer)
-                    if (opening.borrow) QuietPill(Sharing.loanLabel(opening.isOffer))
+                    Kinds.badge(opening.kind, opening.isOffer)?.let { QuietPill(it) }
                     if (opening.isPerpetual) QuietPill("↻ Ongoing")
                     if (opening.isDemo) DemoTag()
                 }
@@ -220,6 +220,7 @@ fun OpeningCard(
             if (opening.sharedWith.isNotEmpty()) {
                 MetaText("Also in " + opening.sharedWith.joinToString(", ") { it.name }, maxLines = 2)
             }
+            TimeLine(opening.timeCommitment)
             WhereLine(opening.location, opening.distance)
             opening.description?.takeIf { it.isNotBlank() }?.let {
                 Text(
