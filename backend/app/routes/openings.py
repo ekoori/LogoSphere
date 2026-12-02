@@ -1,8 +1,9 @@
 import logging
 import uuid
+from datetime import datetime
 from flask import request, jsonify, current_app as app
 from app.db import session
-from app.models.openings import GIVE, KINDS, LEND, Service, kind_fields
+from app.models.openings import GIVE, HELP, KINDS, LEND, Service, kind_fields
 from app.models.user import User
 from app.models.meaning_trail import MeaningTrail
 from app.models.spheres import Sphere
@@ -12,7 +13,7 @@ from app.middleware.session_middleware import validate_session
 from app.models.notification import Notification
 from app.utils.demo import is_agent, is_demo_sphere
 from app.utils.access import Sight, as_uuid
-from app.utils import checklists, documents, evidence, groups, messaging, openings_feed, places, requirements, safety
+from app.utils import checklists, documents, events, evidence, groups, messaging, openings_feed, places, requirements, safety
 from app.utils.search_vectors import invalidate_index
 
 logger = logging.getLogger(__name__)
@@ -213,6 +214,35 @@ def _carried_checklist(checklist_id, provider_id, project_name, sphere_id):
     return uuid.UUID(found['id']), None
 
 
+def _linked_event(event_id, kind, user_id):
+    """(event uuid or None, None) or (None, why not): a Help opening links one event its poster may manage."""
+    if event_id is None:
+        return None, None
+    if kind != HELP:
+        return None, 'Only an opening about time and help links an event.'
+    event = events.get(event_id) if isinstance(event_id, str) else None
+    if not event or not event.visible(Sight(user_id)) or event.cancelled_at:
+        return None, 'That event is not there, or was cancelled.'
+    if not event.managed(user_id):
+        return None, 'Link an event you organise.'
+    return event.event_id, None
+
+
+def _event_brief(event_id, viewer):
+    """What an opening shows of the event it links: its next date and spots left, for who may see it."""
+    event = events.get(event_id) if event_id else None
+    if not event or not event.visible(Sight(viewer)):
+        return None
+    upcoming = event.upcoming(datetime.utcnow())
+    nxt = None
+    if upcoming:
+        going = sum(a == events.GOING for _, a, _ in events.answers_on(event.event_id, upcoming.day))
+        nxt = {'day': upcoming.day, 'starts_at': upcoming.starts.isoformat(), 'ends_at': upcoming.ends.isoformat(),
+               'going': going, 'spots_left': max(event.spots - going, 0) if event.spots else None}
+    return {'id': str(event.event_id), 'title': event.title, 'cancelled': bool(event.cancelled_at),
+            'spots': event.spots, 'next': nxt}
+
+
 class _ListContext:
     """What the marketplace list needs, read once per request. Built opening
     by opening it took ~5 queries each - over a second for the demo's ~130."""
@@ -349,6 +379,7 @@ def _enrich_service(s, viewer, include_exchanges=False, ctx=None):
             for a in d['pending_acceptances'] + ([d['my_acceptance']] if d['my_acceptance'] else [])}
         d['documents'] = documents.titles(s.document_ids)
         d['checklist'] = checklists.on_opening(s.checklist_id)
+        d['event'] = _event_brief(s.event_id, viewer)
         if can_manage:      # what its edit form may attach: the documents and checklists of its group and project
             its = list(filter(None, map(groups.find, _its_groups(s.provider_id, s.project_name, s.sphere_id))))
             d['attachable_documents'] = [
@@ -426,9 +457,14 @@ def create_service(user_id=None):
                                             data.get('sphere_id'))
         if wrong:
             return jsonify({'message': wrong}), 400
-        data = {**data, 'document_ids': attached, 'checklist_id': carried}
+        linked, wrong = _linked_event(data.get('event_id'), data.get('kind'), user_id)
+        if wrong:
+            return jsonify({'message': wrong}), 400
+        data = {**data, 'document_ids': attached, 'checklist_id': carried, 'event_id': linked}
 
         new_service = Service.create(data=data, provider_id=provider_id)
+        if linked:
+            events.link_opening(linked, new_service.service_id)
         logger.info(f"Created service {new_service.service_id}")
         return jsonify(new_service.to_dict()), 201
     except Exception as e:
@@ -469,7 +505,8 @@ def edit_opening(service_id, user_id=None):
         if 'values' in data and isinstance(data['values'], list):
             edits['values'] = data['values']
         # These may come unchanged with the rest of a form: only a change counts.
-        said = {'kind', 'borrow', 'time_commitment', 'requirements', 'document_ids', 'checklist_id'} & set(data)
+        said = {'kind', 'borrow', 'time_commitment', 'requirements', 'document_ids', 'checklist_id',
+                'event_id'} & set(data)
         if said & {'kind', 'borrow', 'time_commitment'}:
             kind, wrong = _kind_and_time(data, was=service)
             if wrong:
@@ -497,6 +534,15 @@ def edit_opening(service_id, user_id=None):
                 return jsonify({'message': wrong}), 400
             if carried != service.checklist_id:
                 edits['checklist_id'] = carried
+        kind_after = edits.get('kind', service.kind)
+        if 'event_id' in said:
+            linked, wrong = _linked_event(data['event_id'], kind_after, user_id)
+            if wrong:
+                return jsonify({'message': wrong}), 400
+            if linked != service.event_id:
+                edits['event_id'] = linked
+        elif service.event_id and kind_after != HELP:
+            edits['event_id'] = None            # no longer about help: the link goes with it
         if not edits and said:
             return jsonify({'message': 'Opening updated', 'versioned': False,
                             'service': service.to_dict(include_image=False)}), 200
@@ -507,12 +553,16 @@ def edit_opening(service_id, user_id=None):
             # An exchange has started from this version — freeze it and branch a
             # new current version rather than mutating what the exchange links to.
             new_service = Service.create_version(service, edits)
+            if new_service.event_id:
+                events.link_opening(new_service.event_id, new_service.service_id)
             return jsonify({'message': 'A new version of the opening was created',
                             'versioned': True,
                             'service': new_service.to_dict(include_image=False)}), 200
 
         Service.update_in_place(service_uuid, edits)
         updated = Service.get_by_id(service_uuid)
+        if updated.event_id and updated.event_id != service.event_id:
+            events.link_opening(updated.event_id, service_uuid)
         return jsonify({'message': 'Opening updated', 'versioned': False,
                         'service': updated.to_dict(include_image=False)}), 200
     except ValueError:

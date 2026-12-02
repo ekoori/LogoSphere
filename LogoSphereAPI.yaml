@@ -1577,6 +1577,11 @@ paths:
                   description: >-
                     One checklist of the group it is posted as, or of the project it names; whoever takes it up
                     ticks its items beside the opening's own
+                event_id:
+                  type: string
+                  format: uuid
+                  nullable: true
+                  description: A Help opening may link one event its poster organises; it is only a link
                 also_sphere_ids:
                   type: array
                   items: { type: string, format: uuid }
@@ -1646,7 +1651,7 @@ paths:
       summary: "Edit an opening (its provider); once it has exchanges the edit becomes a new version"
       description: >-
         Any of title, description, values, kind, time_commitment, requirements, document_ids, checklist_id (null
-        takes it off), borrow (older apps: true makes it a loan, false a gift). Fields sent unchanged are no edit.
+        takes it off), event_id (Help only; null takes it off, and a change of kind away from help does too), borrow (older apps: true makes it a loan, false a gift). Fields sent unchanged are no edit.
         Changed requirements, or a changed checklist, must be ticked by whoever already accepted before Confirm.
       operationId: editOpening
       tags: [Openings]
@@ -3829,7 +3834,40 @@ paths:
         '200': { content: { application/json: { schema: { $ref: '#/components/schemas/Event' } } }, description: The event. }
         '400': { description: "Not a date or answer." }
         '404': { description: "Not there." }
-        '409': { description: "That one isn't on." }
+        '409': { description: "That one isn't on, or (going) this date is full: one can say maybe." }
+      tags: [Events]
+
+  /api/events/{event_id}/roster:
+    parameters:
+      - { name: event_id, in: path, required: true, schema: { type: string } }
+    get:
+      summary: "A date's roster: its spots and everyone's answer (the organisers and that date's participants)"
+      operationId: eventRoster
+      parameters:
+        - { name: day, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200': { content: { application/json: { schema: { $ref: '#/components/schemas/Roster' } } }, description: The roster. }
+        '400': { description: "Not one of its dates." }
+        '403': { description: "Neither an organiser nor going or maybe on that date." }
+        '404': { description: "Not there." }
+      tags: [Events]
+
+  /api/events/{event_id}/remove:
+    parameters:
+      - { name: event_id, in: path, required: true, schema: { type: string } }
+    post:
+      summary: Take someone off a date (its organisers); they are told
+      operationId: removeFromDate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [day, user], properties: { day: { type: string, format: date }, user: { type: string, format: uuid } } }
+      responses:
+        '200': { content: { application/json: { schema: { $ref: '#/components/schemas/Roster' } } }, description: The roster after. }
+        '400': { description: "Not a date of it, or no one named." }
+        '403': { description: "Not an organiser." }
+        '404': { description: "Not there, or they aren't on that date." }
       tags: [Events]
 
   /api/events/{event_id}/image:
@@ -4356,6 +4394,25 @@ components:
         length_min: { type: integer, minimum: 15, maximum: 10080 }
         repeats: { type: string, enum: [never, weekly, fortnightly, monthly, monthly_weekday] }
         until: { type: string, format: date, nullable: true }
+        spots: { type: integer, minimum: 1, maximum: 10000, nullable: true, description: "People needed each date; null, no limit" }
+
+    Roster:
+      type: object
+      properties:
+        day: { type: string, format: date }
+        spots: { type: integer, nullable: true }
+        spots_left: { type: integer, nullable: true }
+        can_manage: { type: boolean }
+        people:
+          type: array
+          description: Going, then maybe, then can't
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              answer: { type: string, enum: [going, maybe, "no"] }
+              answered_at: { type: string, format: date-time, nullable: true }
 
     Event:
       allOf:
@@ -4380,8 +4437,15 @@ components:
                   skipped: { type: boolean }
                   going: { type: integer }
                   maybe: { type: integer }
+                  spots_left: { type: integer, nullable: true }
                   my_answer: { type: string, nullable: true }
                   people: { type: array, items: { type: object } }
+            openings:
+              type: array
+              description: "Single read: the Help openings that link it, as the viewer may see them"
+              items:
+                type: object
+                properties: { id: { type: string }, title: { type: string }, type: { type: string } }
 
     SessionStatus:
       type: object
@@ -4619,6 +4683,7 @@ components:
           items: { type: string, format: uuid }
           description: Documents of its group it attaches
         checklist_id: { type: string, format: uuid, nullable: true, description: The group checklist it carries }
+        event_id: { type: string, format: uuid, nullable: true, description: "Help only: the event it links" }
 
     OpeningEnriched:
       allOf:
@@ -4653,6 +4718,24 @@ components:
                 - $ref: '#/components/schemas/Checklist'
               nullable: true
               description: "Single opening read only: the checklist it carries (with `group_name`), unless removed"
+            event:
+              type: object
+              nullable: true
+              description: "Single read: the event it links, if the viewer may see it, with its next date"
+              properties:
+                id: { type: string }
+                title: { type: string }
+                cancelled: { type: boolean }
+                spots: { type: integer, nullable: true }
+                next:
+                  type: object
+                  nullable: true
+                  properties:
+                    day: { type: string, format: date }
+                    starts_at: { type: string }
+                    ends_at: { type: string }
+                    going: { type: integer }
+                    spots_left: { type: integer, nullable: true }
             attachable_checklists:
               type: array
               description: >-

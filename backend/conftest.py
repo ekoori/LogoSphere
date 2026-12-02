@@ -368,7 +368,7 @@ def people(app, db, keep_rows, test_admin, monkeypatch):
                 db.execute(f'DELETE FROM {table} WHERE service_id = %s', [r.service_id])
     for r in db.execute('SELECT event_id, creator_id FROM events'):
         if r.creator_id in ids:
-            for table in ('events', 'event_replies'):
+            for table in ('events', 'event_replies', 'event_openings'):
                 db.execute(f'DELETE FROM {table} WHERE event_id = %s', [r.event_id])
     for r in db.execute('SELECT invite_hash, made_by FROM invites'):
         if r.made_by in ids:

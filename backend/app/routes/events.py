@@ -5,7 +5,9 @@
   GET   /api/events/<id>               one, with its next dates and who's coming
   PATCH /api/events/<id>               change it
   POST  /api/events/<id>/cancel        {day?, cancelled?}: all of it, or one date
-  POST  /api/events/<id>/reply         {day, answer: going|maybe|no|null}
+  POST  /api/events/<id>/reply         {day, answer: going|maybe|no|null}; going is refused once a date is full
+  GET   /api/events/<id>/roster?day=   that date's people, every answer (its organisers and participants)
+  POST  /api/events/<id>/remove        {day, user}: take someone off a date (its organisers; they are told)
   GET   /api/events/<id>/image         its picture, for who may see it
   POST  /api/events/<id>/image         set it
 
@@ -58,7 +60,12 @@ def _fields(data, existing=None):
         'length_min': data['length_min'] if 'length_min' in data else was.get('length_min', 60),
         'repeats': data['repeats'] if 'repeats' in data else was.get('repeats', recurrence.NEVER),
         'until_day': (data['until'] or None) if 'until' in data else was.get('until_day'),
+        'spots': data['spots'] if 'spots' in data else was.get('spots'),
     }
+    spots = given['spots']
+    if spots is not None and (isinstance(spots, bool) or not isinstance(spots, int)
+                              or not 1 <= spots <= events.SPOTS_MOST):
+        return None, f'Spots are a number from 1 to {events.SPOTS_MOST:,}, or none for no limit.'
     if not given['title']:
         return None, 'Give it a name.'
     if len(given['title']) > TITLE_MAX:
@@ -104,10 +111,12 @@ def _time(t):
     return {'day': t.day, 'starts_at': t.starts.isoformat(), 'ends_at': t.ends.isoformat(), 'skipped': t.skipped}
 
 
-def _attendance(t, answers, me):
+def _attendance(t, answers, me, spots=None):
+    going = sum(a == events.GOING for a in answers.values())
     return {**_time(t),
-            'going': sum(a == events.GOING for a in answers.values()),
+            'going': going,
             'maybe': sum(a == events.MAYBE for a in answers.values()),
+            'spots_left': max(spots - going, 0) if spots else None,
             'my_answer': answers.get(me)}
 
 
@@ -125,6 +134,7 @@ def _dict(event, me, host, origin, sphere_places):
         'repeats': event.repeats,
         'until': event.until_day,
         'cancelled': bool(event.cancelled_at),
+        'spots': event.spots,
         'has_image': bool(event.has_image),
         'image_is_ai': ai_pictures.is_ai_key(event.image_object),
         'is_demo': demo.is_demo_sphere(event.sphere_id),
@@ -157,7 +167,7 @@ def list_events(user_id=None):
             hosts[event.host_id] = event.host()
         answers = events.replies(event.event_id).get(upcoming.day, {})
         out.append({**_dict(event, sight.id, hosts.get(event.host_id), origin, sphere_places),
-                    'upcoming': _attendance(upcoming, answers, sight.id)})
+                    'upcoming': _attendance(upcoming, answers, sight.id, event.spots)})
     return jsonify({'events': out}), 200
 
 
@@ -177,13 +187,29 @@ def _shown(event, sight):
         'point': places.exact_spot(event.place),
         'over': upcoming is None,
         'times': [{
-            **_attendance(t, answered.get(t.day, {}), sight.id),
+            **_attendance(t, answered.get(t.day, {}), sight.id, event.spots),
             'people': [{'id': str(who), 'name': names[who], 'answer': answer}
                        for who, answer in sorted(answered.get(t.day, {}).items(), key=lambda p: (p[1], str(p[0])))
                        if answer != events.CANT and who in names],
         } for t in dates],
+        'openings': linked_openings(event, sight),
     })
     return body
+
+
+def linked_openings(event, sight):
+    """The Help openings that link it, as the viewer may see them. A link left by an older version, or by an
+    opening that let go of it, is tidied away."""
+    from app.models.openings import Service
+    out = []
+    for service_id in events.linked_openings(event.event_id):
+        opening = Service.get_by_id(service_id)
+        if not opening or not opening.is_current or opening.event_id != event.event_id:
+            events.unlink_opening(event.event_id, service_id)
+            continue
+        if opening.status != 'Cancelled' and sight.opening(opening):
+            out.append({'id': str(opening.service_id), 'title': opening.title, 'type': opening.type})
+    return sorted(out, key=lambda o: o['title'].lower())
 
 
 @validate_session
@@ -317,8 +343,72 @@ def reply_event(event_id, user_id=None):
         ends = recurrence.to_utc(datetime.combine(found, event.first.time()), event.tz) + timedelta(minutes=event.length_min)
         if event.cancelled_at or day in event.skipped or ends <= datetime.utcnow():
             return jsonify({'message': "That one isn't on."}), 409
+    if answer == events.GOING and event.spots and events.answer_of(event.event_id, day, sight.id) != events.GOING:
+        going = sum(a == events.GOING for _, a, _ in events.answers_on(event.event_id, day))
+        if going >= event.spots:
+            return jsonify({'message': 'This date is full; you can say maybe.'}), 409
     events.reply(event, day, sight.id, answer)
     return jsonify(_shown(event, sight)), 200
+
+
+def _date_of(event, given):
+    """The date as stored (an ISO day), or None when the event isn't on it."""
+    found = event.falls_on(given) if isinstance(given, str) else None
+    return found.isoformat() if found else None
+
+
+def _roster(event, day, viewer):
+    """That date's people and every answer, for its organisers and participants; None for anyone else."""
+    answers = events.answers_on(event.event_id, day)
+    mine = next((a for who, a, _ in answers if who == viewer), None)
+    manages = event.managed(viewer)
+    if not manages and mine not in (events.GOING, events.MAYBE):
+        return None
+    names = resolve_user_names([who for who, _, _ in answers])
+    order = {events.GOING: 0, events.MAYBE: 1, events.CANT: 2}
+    people = sorted(({'id': str(who), 'name': names.get(who) or 'A former member', 'answer': answer,
+                      'answered_at': at.isoformat() if at else None} for who, answer, at in answers),
+                    key=lambda p: (order.get(p['answer'], 3), p['name'].lower()))
+    going = sum(p['answer'] == events.GOING for p in people)
+    return {'day': day, 'spots': event.spots, 'spots_left': max(event.spots - going, 0) if event.spots else None,
+            'can_manage': manages, 'people': people}
+
+
+@validate_session
+def get_roster(event_id, user_id=None):
+    sight, event = Sight(user_id), events.get(event_id)
+    if not event or not event.visible(sight):
+        return jsonify(NOT_FOUND), 404
+    day = _date_of(event, request.args.get('day'))
+    if not day:
+        return jsonify({'message': "It isn't on that date."}), 400
+    roster = _roster(event, day, sight.id)
+    if roster is None:
+        return jsonify({'message': "The roster is for the event's organisers and that date's participants."}), 403
+    return jsonify(roster), 200
+
+
+@validate_session
+def remove_from_date(event_id, user_id=None):
+    if request.method == 'OPTIONS':
+        return _options()
+    event, refused = _mine_to_change(event_id, user_id)
+    if refused:
+        return refused
+    data = _body()
+    day, person = _date_of(event, data.get('day')), as_uuid(data.get('user'))
+    if not day or not person:
+        return jsonify({'message': 'Which date, and whom?'}), 400
+    if not events.answer_of(event.event_id, day, person):
+        return jsonify({'message': "They aren't on that date."}), 404
+    events.reply(event, day, person, None)
+    found = date.fromisoformat(day)
+    me = as_uuid(user_id)
+    if person != me:
+        name = resolve_user_names([me]).get(me) or 'An organiser'
+        Notification.create(user_id=person, actor_id=me, actor_name=name, type_='event_changed',
+                            message=f'You were taken off {found.day} {found:%b}: "{event.title}"', link=event.link)
+    return jsonify(_roster(event, day, me)), 200
 
 
 @validate_session
@@ -357,5 +447,7 @@ def register(app_):
     app_.add_url_rule('/api/events/<event_id>', view_func=edit_event, methods=['PATCH'])
     app_.add_url_rule('/api/events/<event_id>/cancel', view_func=cancel_event, methods=['POST', 'OPTIONS'])
     app_.add_url_rule('/api/events/<event_id>/reply', view_func=reply_event, methods=['POST', 'OPTIONS'])
+    app_.add_url_rule('/api/events/<event_id>/roster', view_func=get_roster, methods=['GET'])
+    app_.add_url_rule('/api/events/<event_id>/remove', view_func=remove_from_date, methods=['POST', 'OPTIONS'])
     app_.add_url_rule('/api/events/<event_id>/image', view_func=get_event_image, methods=['GET'])
     app_.add_url_rule('/api/events/<event_id>/image', view_func=set_event_image, methods=['POST', 'OPTIONS'])

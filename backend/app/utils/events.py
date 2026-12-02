@@ -20,13 +20,19 @@ DDL = (
     'CREATE TABLE IF NOT EXISTS event_replies ('
     'event_id uuid, on_day text, user_id uuid, answer text, answered_at timestamp, '
     'PRIMARY KEY ((event_id), on_day, user_id))',
+    # How many people each date needs; null, no limit (docs/plans/2026-12-02-volunteering-design.md, section 6).
+    'ALTER TABLE events ADD IF NOT EXISTS spots int',
+    # Help openings that link the event (services.event_id), so its page can name them.
+    'CREATE TABLE IF NOT EXISTS event_openings ('
+    'event_id uuid, service_id uuid, linked_at timestamp, PRIMARY KEY ((event_id), service_id))',
 )
 COLS = ('event_id, title, description, host_id, host_kind, sphere_id, creator_id, starts_local, tz, length_min, '
-        'repeats, until_day, skipped, place, image_object, has_image, cancelled_at, made_at')
+        'repeats, until_day, skipped, place, image_object, has_image, cancelled_at, made_at, spots')
 LOCAL = '%Y-%m-%dT%H:%M'
 GOING, MAYBE, CANT = 'going', 'maybe', 'no'
 ANSWERS = (GOING, MAYBE, CANT)
-EDITABLE = ('title', 'description', 'starts_local', 'tz', 'length_min', 'repeats', 'until_day')
+EDITABLE = ('title', 'description', 'starts_local', 'tz', 'length_min', 'repeats', 'until_day', 'spots')
+SPOTS_MOST = 10_000
 
 
 def ensure_tables():
@@ -98,10 +104,10 @@ def create(fields, host, creator):
     eid = uuid.uuid4()
     session.execute(
         'INSERT INTO events (event_id, title, description, host_id, host_kind, sphere_id, creator_id, starts_local, tz, '
-        'length_min, repeats, until_day, made_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)',
+        'length_min, repeats, until_day, made_at, spots) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)',
         [eid, fields['title'], fields['description'], host.id if host else None, host.kind if host else None,
          host.sphere_id if host else None, as_uuid(creator), fields['starts_local'], fields['tz'], fields['length_min'],
-         fields['repeats'], fields['until_day'], datetime.utcnow()])
+         fields['repeats'], fields['until_day'], datetime.utcnow(), fields.get('spots')])
     return get(eid)
 
 
@@ -130,7 +136,7 @@ def of_group(group_id):
 
 
 def delete(event):
-    for table in ('event_replies', 'events'):
+    for table in ('event_replies', 'event_openings', 'events'):
         session.execute(f'DELETE FROM {table} WHERE event_id = %s', [event.event_id])
 
 
@@ -163,6 +169,35 @@ def reply(event, day, user_id, answer):
     else:
         session.execute('INSERT INTO event_replies (event_id, on_day, user_id, answer, answered_at) '
                         'VALUES (%s, %s, %s, %s, %s)', key + [answer, datetime.utcnow()])
+
+
+def answers_on(event_id, day):
+    """[(who, answer, answered_at)] for one date."""
+    return [(r.user_id, r.answer, r.answered_at) for r in session.execute(
+        'SELECT user_id, answer, answered_at FROM event_replies WHERE event_id = %s AND on_day = %s', [event_id, day])
+        if r.answer]
+
+
+def answer_of(event_id, day, user_id):
+    row = session.execute('SELECT answer FROM event_replies WHERE event_id = %s AND on_day = %s AND user_id = %s',
+                          [event_id, day, as_uuid(user_id)]).one()
+    return row.answer if row else None
+
+
+# -- Openings that link it ------------------------------------------------------
+def link_opening(event_id, service_id):
+    session.execute('INSERT INTO event_openings (event_id, service_id, linked_at) VALUES (%s, %s, %s)',
+                    [as_uuid(event_id), as_uuid(service_id), datetime.utcnow()])
+
+
+def unlink_opening(event_id, service_id):
+    session.execute('DELETE FROM event_openings WHERE event_id = %s AND service_id = %s',
+                    [as_uuid(event_id), as_uuid(service_id)])
+
+
+def linked_openings(event_id):
+    return [r.service_id for r in session.execute('SELECT service_id FROM event_openings WHERE event_id = %s',
+                                                  [as_uuid(event_id)])]
 
 
 def expecting(event, day=None, now=None):
