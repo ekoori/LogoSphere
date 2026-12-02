@@ -431,7 +431,7 @@ object InfoContent {
                 "An opening you share with other spheres shows there with your name, the sphere it comes from and how many liked it. It doesn’t show that sphere’s other people. Its exchanges are seen in its own sphere and by both sides.",
                 "Whom you follow isn’t shown to others, though each person is told when you start following them. The activity of people you follow, and whom you both know, show you only what you could open anyway.",
                 "An event, with who is coming, is seen by the members of its sphere, or by every signed-in member when it is for everyone.",
-                "A date’s roster — everyone’s answer, and who checked in — is seen by the event’s organisers and by that date’s participants: whoever said going or maybe, or checked in. Everyone else who can see the event sees only how many are coming.",
+                "A date’s roster — everyone’s answer, and who checked in — is seen by the event’s organisers and by that date’s participants: whoever said going or maybe, or checked in. Everyone else who can see the event sees only who is going or maybe.",
                 "Your ticks when you take up an opening are seen by you, by whoever posted it, and, for a group’s checklist, by that group’s managers. A group’s documents and checklists are read by whoever may see the group.",
                 "An announcement is read by the group’s members, and for an alliance or project by the rest of its sphere. Its notification never has the words.",
                 "An invitation link shows your name, and the group’s, to whoever holds it. You’re told who joined with it.",

@@ -107,7 +107,7 @@ spec + tests, site, app, deploy, commit. Tick the boxes as they land.
   the event; taking up the opening stays an ordinary acceptance. Events carry no requirements of their own.
 - **The roster** of a date: spots, who is going, maybe or can't, and their check-in marks. Seen whole by the event's
   organisers (whoever may manage it) and by that date's participants (whoever said going or maybe for it, or was
-  checked in). Others still see only the counts, as now.
+  checked in). Others still see who is going or maybe, as before; not who can't come, nor the check-ins.
 - Organisers can take someone off a date (they are told) and write to everyone going (existing messages about an
   event).
 
@@ -136,7 +136,7 @@ spec + tests, site, app, deploy, commit. Tick the boxes as they land.
 | Kind, time commitment, the opening's own requirements | Whoever may see the opening |
 | Documents and checklists | Whoever may see the group that made them |
 | An acceptance's ticks | The person, the opening's poster, the managers of the group whose checklist it is |
-| Roster and check-ins of a date | The event's organisers and that date's participants; others see counts only |
+| Roster and check-ins of a date | The event's organisers and that date's participants; others see who is going or maybe |
 
 The data export holds a person's ticks and check-ins; deleting the account removes them (the roster then lacks that
 person). Privacy and How it works say all this.
@@ -200,7 +200,11 @@ be tried.
 - [x] V6 Check-in both ways
 - [x] V7 Reminders: the timer, its query table, the "Event reminders" email topic
 - [x] V8 Demo project, persona director, How it works, Privacy, Terms ("a tick is not a check")
-- [ ] Each stage seen on the phone and signed in on production
+- [x] V1–V5, V7, V8 seen on the phone, signed in on production (3 Dec): kinds and the Help filter, time commitment,
+  ticks with "your tick is your word", the shift guide drawn from blocks, Charter's Documents and Checklists, the
+  managers' Ticks, spots and the roster, the link on both pages, the "Event reminders" topic, the info pages
+- [ ] V6 seen on the phone: "I'm here" and "Came" show only in a date's check-in window (first: the Tool library
+  desk, Sat 5 Dec from 8:00 am)
 
 ## Rules that hold throughout
 

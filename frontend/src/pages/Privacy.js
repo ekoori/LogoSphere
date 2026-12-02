@@ -156,7 +156,7 @@ const sections = [
                     <li>
                         <strong>A date&rsquo;s roster</strong> &mdash; everyone&rsquo;s answer, and who checked in &mdash; is
                         seen by the event&rsquo;s organisers and by that date&rsquo;s participants: whoever said going or
-                        maybe, or checked in. Everyone else who can see the event sees only how many are coming.
+                        maybe, or checked in. Everyone else who can see the event sees only who is going or maybe.
                     </li>
                     <li>
                         <strong>Your ticks</strong> when you take up an opening are seen by you, by whoever posted it, and,
