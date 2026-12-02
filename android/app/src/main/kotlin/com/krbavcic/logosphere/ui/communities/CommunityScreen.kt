@@ -39,6 +39,8 @@ import com.krbavcic.logosphere.AppContainer
 import com.krbavcic.logosphere.core.logic.Membership
 import com.krbavcic.logosphere.core.logic.Sharing
 import com.krbavcic.logosphere.core.logic.Tabs
+import com.krbavcic.logosphere.core.model.Checklist
+import com.krbavcic.logosphere.core.model.ChecklistList
 import com.krbavcic.logosphere.core.model.DocumentList
 import com.krbavcic.logosphere.core.model.Community
 import com.krbavcic.logosphere.core.model.CommunityKind
@@ -70,6 +72,7 @@ import com.krbavcic.logosphere.ui.common.ExactSpot
 import com.krbavcic.logosphere.ui.common.Refreshable
 import com.krbavcic.logosphere.ui.common.ScreenPadding
 import com.krbavcic.logosphere.ui.common.ScrollingTabs
+import com.krbavcic.logosphere.ui.common.ChecklistItems
 import com.krbavcic.logosphere.ui.common.SectionHeading
 import com.krbavcic.logosphere.ui.common.SnackbarMessages
 import com.krbavcic.logosphere.ui.common.ValueChips
@@ -105,6 +108,8 @@ data class CommunityData(
     val events: List<CommunityEvent>? = null,
     /** An alliance's or project's documents. Null for a sphere, or when they didn't load. */
     val documents: DocumentList? = null,
+    /** An alliance's or project's checklists. Null for a sphere, or when they didn't load. */
+    val checklists: ChecklistList? = null,
 )
 
 class CommunityViewModel(
@@ -149,6 +154,9 @@ class CommunityViewModel(
         val documents = async {
             if (kind == CommunityKind.Sphere) null else runCatching { app.api.groupDocuments(id) }.getOrNull()
         }
+        val checklists = async {
+            if (kind == CommunityKind.Sphere) null else runCatching { app.api.groupChecklists(id) }.getOrNull()
+        }
 
         val projectNames = projects.map { it.name }.toSet()
         val related = openings.await().filter {
@@ -160,6 +168,7 @@ class CommunityViewModel(
         CommunityData(
             community, true, trail.await(), related, alliances, projects, ownerAlliance,
             inGroup = inGroup, news = news.await(), events = events.await(), documents = documents.await(),
+            checklists = checklists.await(),
         )
     }
 
@@ -544,11 +553,49 @@ private fun Charter(data: CommunityData, modifier: Modifier = Modifier, onEdit: 
                 MetaText("Write down what people should read before they help: a safety note, how a day runs.", maxLines = 2)
             }
         }
+        val checklists = data.checklists
+        if (checklists != null && (checklists.checklists.isNotEmpty() || checklists.canManage)) {
+            SectionHeading("Checklists") {
+                if (checklists.canManage) {
+                    TextButton(onClick = { navigator.checklists(c.id) }) {
+                        Text(if (checklists.checklists.isEmpty()) "+ Make a checklist" else "Change")
+                    }
+                }
+            }
+            checklists.checklists.forEach { checklist -> ChecklistRow(checklist) { navigator.document(it) } }
+            if (checklists.checklists.isEmpty()) {
+                MetaText("What everyone ticks before they help, put on the group's openings.", maxLines = 2)
+            }
+            if (checklists.canManage && checklists.checklists.isNotEmpty()) {
+                LinkText("Who ticked them", { navigator.groupTicks(c.id) })
+            }
+        }
         if (onEdit == null && c.valueCards.isEmpty() && c.values.isEmpty() && data.alliances.isEmpty() && projects.isEmpty() &&
-            documents?.documents.isNullOrEmpty()
+            documents?.documents.isNullOrEmpty() && checklists?.checklists.isNullOrEmpty()
         ) {
             EmptyNote("No charter written yet.")
         }
+    }
+}
+
+/** A checklist's title; its items unfold on a tap. */
+@Composable
+private fun ChecklistRow(checklist: Checklist, onOpenDocument: (String) -> Unit) {
+    var open by rememberSaveable(checklist.id) { mutableStateOf(false) }
+    Column {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable { open = !open }
+                .padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("☑", modifier = Modifier.width(32.dp))
+            Spacer(Modifier.width(12.dp))
+            Text(checklist.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text(if (open) "▴" else "▾", color = MaterialTheme.colorScheme.tertiary)
+        }
+        if (open) ChecklistItems(checklist, onOpenDocument, Modifier.padding(start = 44.dp, bottom = 6.dp))
     }
 }
 

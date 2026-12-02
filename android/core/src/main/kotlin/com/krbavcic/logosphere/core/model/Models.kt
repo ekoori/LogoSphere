@@ -248,6 +248,12 @@ data class Opening(
     val documents: List<DocumentSummary> = emptyList(),
     /** Detail, for who may change it: what its group and project have to attach. */
     @SerialName("attachable_documents") val attachableDocuments: List<DocumentSummary> = emptyList(),
+    /** The group checklist it carries. */
+    @SerialName("checklist_id") val checklistId: String? = null,
+    /** Detail only: that checklist, unless it was removed. */
+    val checklist: Checklist? = null,
+    /** Detail, for who may change it: its group's and project's checklists (no items). */
+    @SerialName("attachable_checklists") val attachableChecklists: List<Checklist> = emptyList(),
     /** Spheres it's shared with beside its own: those the viewer is in (all, for who runs it). */
     @SerialName("shared_with") val sharedWith: List<GroupSummary> = emptyList(),
 ) {
@@ -283,6 +289,8 @@ data class NewOpening(
     val requirements: List<String> = emptyList(),
     /** Documents of the group it is posted as, or of its project. */
     val documentIds: List<String> = emptyList(),
+    /** One checklist of the group it is posted as, or of its project. */
+    val checklistId: String? = null,
     /** Spheres to share it with beside its own. */
     val alsoSphereIds: List<String> = emptyList(),
 )

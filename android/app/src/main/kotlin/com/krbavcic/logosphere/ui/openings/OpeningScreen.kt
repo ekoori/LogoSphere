@@ -49,6 +49,7 @@ import com.krbavcic.logosphere.AppContainer
 import com.krbavcic.logosphere.core.logic.Dates
 import com.krbavcic.logosphere.core.logic.Membership
 import com.krbavcic.logosphere.core.logic.OpeningRules
+import com.krbavcic.logosphere.core.model.ChecklistChange
 import com.krbavcic.logosphere.core.model.Acceptance
 import com.krbavcic.logosphere.core.model.Community
 import com.krbavcic.logosphere.core.model.CommunityKind
@@ -99,6 +100,8 @@ import com.krbavcic.logosphere.ui.documents.AttachedDocuments
 import com.krbavcic.logosphere.ui.documents.DocumentPicker
 import com.krbavcic.logosphere.ui.common.RequirementsList
 import com.krbavcic.logosphere.ui.common.TickBoxes
+import com.krbavcic.logosphere.ui.common.ChecklistShown
+import com.krbavcic.logosphere.ui.documents.ChecklistPicker
 import com.krbavcic.logosphere.ui.common.TicksShown
 import com.krbavcic.logosphere.core.logic.Requirements
 import com.krbavcic.logosphere.core.model.AcceptanceTicks
@@ -216,6 +219,7 @@ class OpeningViewModel(private val app: AppContainer, private val id: String) : 
         time: String,
         asks: String,
         docs: List<String>,
+        checklistId: String?,
         place: PlaceDraft?,
         onDone: () -> Unit,
     ) {
@@ -230,6 +234,7 @@ class OpeningViewModel(private val app: AppContainer, private val id: String) : 
         val requirementsChange = requirements.takeIf { it != was.requirements }
         // Against those still there: a removed one drops out once the documents are changed.
         val docsChange = docs.takeIf { it.toSet() != was.documents.map { d -> d.id }.toSet() }
+        val checklistChange = ChecklistChange(checklistId).takeIf { checklistId != was.checklist?.id }
         val sendTime = Kinds.timeToSend(kind, time)
         // Only what changed: an old opening that never said its kind keeps not saying it.
         val kindChange = if (kind != null && (kind != was.kind || sendTime != was.timeCommitment)) KindChange(kind, sendTime) else null
@@ -237,9 +242,9 @@ class OpeningViewModel(private val app: AppContainer, private val id: String) : 
             var latest = id
             try {
                 if (title.trim() != was.title || description != was.description.orEmpty() || kindChange != null ||
-                    requirementsChange != null || docsChange != null
+                    requirementsChange != null || docsChange != null || checklistChange != null
                 ) {
-                    val result = app.api.editOpening(id, title, description, kindChange, requirementsChange, docsChange)
+                    val result = app.api.editOpening(id, title, description, kindChange, requirementsChange, docsChange, checklistChange)
                     if (result.versioned) result.service?.id?.let { latest = it }
                 }
                 if (place?.changed == true) app.api.savePlace(Places.OPENINGS, latest, place).id?.let { latest = it }
@@ -404,8 +409,8 @@ private fun OpeningContent(data: OpeningData, vm: OpeningViewModel, busy: Boolea
                     EditOpeningForm(
                         opening,
                         busy,
-                        onSave = { title, description, kind, time, asks, docs, place ->
-                            vm.edit(title, description, kind, time, asks, docs, place) { editing = false }
+                        onSave = { title, description, kind, time, asks, docs, checklistId, place ->
+                            vm.edit(title, description, kind, time, asks, docs, checklistId, place) { editing = false }
                         },
                         onCancel = { editing = false },
                     )
@@ -415,7 +420,10 @@ private fun OpeningContent(data: OpeningData, vm: OpeningViewModel, busy: Boolea
                         Text(it, style = MaterialTheme.typography.bodyLarge)
                     }
                     // Whoever may take it up ticks them by the Accept button instead.
-                    if (!OpeningRules.canAccept(opening, me)) RequirementsList(opening.requirements)
+                    if (!OpeningRules.canAccept(opening, me)) {
+                        RequirementsList(opening.requirements)
+                        ChecklistShown(opening.checklist, { navigator.document(it) })
+                    }
                     AttachedDocuments(opening.documents) { navigator.document(it) }
                     ExactSpot(opening.point)
                     if (canManage && !cancelled) {
@@ -553,6 +561,9 @@ private fun ActionsCard(data: OpeningData, vm: OpeningViewModel, busy: Boolean, 
     val simple = LocalSimple.current
     // What it asks that you haven't ticked, once you accepted (it may have asked for more since).
     val myMissing = mine?.let { opening.acceptanceTicks[it.accepterId]?.missing }.orEmpty()
+    // Its own items and its group checklist's.
+    val toTick = Requirements.allToTick(opening.requirements, opening.checklist)
+    val linked = Requirements.linkedDocuments(opening.checklist)
 
     val hasSomething = canAccept || canWithdraw || mine != null || opening.status == "Cancelled"
     if (!hasSomething) return
@@ -571,10 +582,13 @@ private fun ActionsCard(data: OpeningData, vm: OpeningViewModel, busy: Boolean, 
                 ) { Text("View your exchange") }
             }
             if (mine?.status == "pending" && myMissing.isNotEmpty()) {
-                TickBoxes(myMissing, ticked, { ticked = it }, lead = "It asks for more since you accepted. Tick these so it can be confirmed")
+                TickBoxes(
+                    myMissing, ticked, { ticked = it }, lead = "It asks for more since you accepted. Tick these so it can be confirmed",
+                    documents = linked, onOpenDocument = { navigator.document(it) },
+                )
                 PrimaryAction(
                     "Send my ticks",
-                    onClick = { vm.tickMore(Requirements.ticksToSend(opening.requirements, myMissing, ticked.toSet())) },
+                    onClick = { vm.tickMore(Requirements.ticksToSend(toTick, myMissing, ticked.toSet())) },
                     enabled = myMissing.all { it in ticked },
                     busy = busy,
                 )
@@ -596,11 +610,11 @@ private fun ActionsCard(data: OpeningData, vm: OpeningViewModel, busy: Boolean, 
                         onSelect = { acceptAs = it },
                     )
                 }
-                if (opening.requirements.isNotEmpty()) TickBoxes(opening.requirements, ticked, { ticked = it })
+                if (toTick.isNotEmpty()) TickBoxes(toTick, ticked, { ticked = it }, documents = linked, onOpenDocument = { navigator.document(it) })
                 PrimaryAction(
                     if (opening.isOffer) "Accept this offer" else "Fulfil this need",
-                    onClick = { vm.accept(acceptAs.takeUnless { simple }, ticked.filter { it in opening.requirements }) },
-                    enabled = opening.requirements.all { it in ticked },
+                    onClick = { vm.accept(acceptAs.takeUnless { simple }, ticked.filter { it in toTick }) },
+                    enabled = toTick.all { it in ticked },
                     busy = busy,
                 )
                 MetaText(
@@ -628,7 +642,7 @@ private fun ActionsCard(data: OpeningData, vm: OpeningViewModel, busy: Boolean, 
 private fun EditOpeningForm(
     opening: Opening,
     busy: Boolean,
-    onSave: (String, String, String?, String, String, List<String>, PlaceDraft?) -> Unit,
+    onSave: (String, String, String?, String, String, List<String>, String?, PlaceDraft?) -> Unit,
     onCancel: () -> Unit,
 ) {
     val api = LocalAppContainer.current.api
@@ -652,6 +666,7 @@ private fun EditOpeningForm(
     var time by rememberSaveable(opening.id) { mutableStateOf(opening.timeCommitment.orEmpty()) }
     var asks by rememberSaveable(opening.id) { mutableStateOf(opening.requirements.joinToString("\n")) }
     var docs by rememberSaveable(opening.id) { mutableStateOf(opening.documents.map { it.id }) }
+    var checklistId by rememberSaveable(opening.id) { mutableStateOf(opening.checklist?.id) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedTextField(
             value = title,
@@ -672,13 +687,14 @@ private fun EditOpeningForm(
         if (kind == Kinds.HELP) TimeField(time, { time = it })
         RequirementsField(asks, { asks = it })
         DocumentPicker(opening.attachableDocuments, docs, { docs = it })
+        ChecklistPicker(opening.attachableChecklists, checklistId, { checklistId = it })
         if (placeLoaded || placeFailed) PlaceFields(place.takeIf { placeLoaded }, { place = it }, "Where")
         MetaText(
             "Once an exchange has come from this opening, saving keeps this version as it was and makes a new one.",
             maxLines = 3,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { onSave(title, description, kind, time, asks, docs, place.takeIf { placeLoaded }) }, enabled = title.isNotBlank() && !busy) { Text("Save changes") }
+            Button(onClick = { onSave(title, description, kind, time, asks, docs, checklistId, place.takeIf { placeLoaded }) }, enabled = title.isNotBlank() && !busy) { Text("Save changes") }
             TextButton(onClick = onCancel, enabled = !busy) { Text("Cancel") }
         }
     }

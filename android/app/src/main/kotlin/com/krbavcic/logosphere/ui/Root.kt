@@ -64,7 +64,9 @@ import com.krbavcic.logosphere.ui.communities.CommunitiesScreen
 import com.krbavcic.logosphere.ui.communities.CommunityScreen
 import com.krbavcic.logosphere.ui.communities.ManageCommunityScreen
 import com.krbavcic.logosphere.ui.communities.NewCommunityScreen
+import com.krbavcic.logosphere.ui.documents.ChecklistsScreen
 import com.krbavcic.logosphere.ui.documents.DocumentScreen
+import com.krbavcic.logosphere.ui.documents.GroupTicksScreen
 import com.krbavcic.logosphere.ui.documents.NewDocumentScreen
 import com.krbavcic.logosphere.ui.events.EditEventScreen
 import com.krbavcic.logosphere.ui.events.EventScreen
@@ -287,6 +289,8 @@ fun LogoSphereRoot() {
                             route.groupId != null -> NewDocumentScreen(route.groupId)
                         }
                     }
+                    composable<ChecklistsRoute> { ChecklistsScreen(it.toRoute<ChecklistsRoute>().groupId) }
+                    composable<GroupTicksRoute> { GroupTicksScreen(it.toRoute<GroupTicksRoute>().groupId) }
                 }
             }
         }

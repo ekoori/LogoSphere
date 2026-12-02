@@ -31,6 +31,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.krbavcic.logosphere.AppContainer
 import com.krbavcic.logosphere.core.logic.Membership
+import com.krbavcic.logosphere.core.model.Checklist
 import com.krbavcic.logosphere.core.model.DocumentSummary
 import com.krbavcic.logosphere.core.model.Community
 import com.krbavcic.logosphere.core.model.CommunityKind
@@ -67,6 +68,7 @@ import com.krbavcic.logosphere.core.logic.Places
 import com.krbavcic.logosphere.core.logic.Sharing
 import com.krbavcic.logosphere.core.logic.Kinds
 import com.krbavcic.logosphere.core.logic.Requirements
+import com.krbavcic.logosphere.ui.documents.ChecklistPicker
 import com.krbavcic.logosphere.ui.documents.DocumentPicker
 import com.krbavcic.logosphere.ui.common.RequirementsField
 import com.krbavcic.logosphere.ui.common.SharePicker
@@ -192,6 +194,7 @@ fun NewOpeningScreen(actingAsKind: CommunityKind? = null, actingAsId: String? = 
     var asks by rememberSaveable { mutableStateOf("") }
     var alsoIn by rememberSaveable { mutableStateOf(listOf<String>()) }
     var docs by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var checklistId by rememberSaveable { mutableStateOf<String?>(null) }
     val simple = LocalSimple.current
 
     Scaffold(
@@ -215,6 +218,18 @@ fun NewOpeningScreen(actingAsKind: CommunityKind? = null, actingAsId: String? = 
                 value = docGroups.flatMap { group ->
                     try {
                         app.api.groupDocuments(group.id).documents.map { it.copy(groupName = group.name) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        emptyList()
+                    }
+                }
+            }
+            // And a checklist of theirs to tick too.
+            val checklistChoices by produceState(emptyList<Checklist>(), docGroups.map { it.id }) {
+                value = docGroups.flatMap { group ->
+                    try {
+                        app.api.groupChecklists(group.id).checklists.map { it.copy(groupName = group.name) }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -297,6 +312,7 @@ fun NewOpeningScreen(actingAsKind: CommunityKind? = null, actingAsId: String? = 
                     onSelect = { projectName = it },
                 )
                 if (!simple) DocumentPicker(docChoices, docs, { docs = it })
+                if (!simple) ChecklistPicker(checklistChoices, checklistId, { checklistId = it })
                 BannerField(picture, null, null, onPick = pickPicture, onTake = takePicture, label = "picture", isAi = pictureIsAi)
                 AiPictureButton("opening", title, description, onUse = { picture = it; pictureIsAi = true })
                 PrimaryAction(
@@ -318,6 +334,7 @@ fun NewOpeningScreen(actingAsKind: CommunityKind? = null, actingAsId: String? = 
                                 timeCommitment = Kinds.timeToSend(kind, time),
                                 requirements = Requirements.parseLines(asks),
                                 documentIds = docs.filter { id -> docChoices.any { it.id == id } },
+                                checklistId = checklistId?.takeIf { id -> checklistChoices.any { it.id == id } },
                                 alsoSphereIds = alsoIn.filter { id -> shareable.any { it.id == id } },
                             ),
                             picture,

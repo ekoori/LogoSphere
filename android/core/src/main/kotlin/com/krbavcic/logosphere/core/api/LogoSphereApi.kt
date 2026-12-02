@@ -1,6 +1,11 @@
 package com.krbavcic.logosphere.core.api
 
+import com.krbavcic.logosphere.core.model.ChecklistChange
+import com.krbavcic.logosphere.core.model.ChecklistItem
+import com.krbavcic.logosphere.core.model.ChecklistList
+import com.krbavcic.logosphere.core.model.ChecklistMade
 import com.krbavcic.logosphere.core.model.DocumentList
+import com.krbavcic.logosphere.core.model.GroupTicks
 import com.krbavcic.logosphere.core.model.DocumentRead
 import com.krbavcic.logosphere.core.model.AdminGroup
 import com.krbavcic.logosphere.core.model.AdminGroups
@@ -334,6 +339,35 @@ class LogoSphereApi(
         delete<JsonElement>("/api/documents/$id")
     }
 
+    /** An alliance's or project's checklists (a sphere has none). */
+    suspend fun groupChecklists(groupId: String): ChecklistList = get("/api/groups/$groupId/checklists")
+
+    suspend fun createChecklist(groupId: String, title: String, items: List<ChecklistItem>): ChecklistMade =
+        post("/api/groups/$groupId/checklists", checklistBody(title, items))
+
+    suspend fun editChecklist(id: String, title: String, items: List<ChecklistItem>): ChecklistMade =
+        patch("/api/checklists/$id", checklistBody(title, items))
+
+    suspend fun removeChecklist(id: String) {
+        delete<JsonElement>("/api/checklists/$id")
+    }
+
+    private fun checklistBody(title: String, items: List<ChecklistItem>) = buildJsonObject {
+        put("title", title)
+        put(
+            "items",
+            buildJsonArray {
+                items.forEach { item ->
+                    add(buildJsonObject { put("words", item.words); put("document_id", item.documentId) })
+                }
+            },
+        )
+    }
+
+    /** Who ticked the group's checklists (its managers), newest first; [before]: the last page's `next`. */
+    suspend fun groupTicks(groupId: String, before: String? = null): GroupTicks =
+        get(url("/api/groups/$groupId/ticks") { before?.let { addQueryParameter("before", it) } })
+
     suspend fun invites(): List<Invite> = get("/api/invites")
 
     /** A new link: into [groupId], or just to LogoSphere. */
@@ -634,6 +668,7 @@ class LogoSphereApi(
             if (opening.documentIds.isNotEmpty()) {
                 put("document_ids", buildJsonArray { opening.documentIds.forEach { add(JsonPrimitive(it)) } })
             }
+            opening.checklistId?.let { put("checklist_id", it) }
             if (opening.alsoSphereIds.isNotEmpty()) {
                 put("also_sphere_ids", buildJsonArray { opening.alsoSphereIds.forEach { add(JsonPrimitive(it)) } })
             }
@@ -654,6 +689,7 @@ class LogoSphereApi(
         kind: KindChange? = null,
         requirements: List<String>? = null,
         documentIds: List<String>? = null,
+        checklist: ChecklistChange? = null,
     ): OpeningEditResult = patch(
         "/api/openings/$id",
         buildJsonObject {
@@ -665,6 +701,7 @@ class LogoSphereApi(
             }
             if (requirements != null) put("requirements", buildJsonArray { requirements.forEach { add(JsonPrimitive(it)) } })
             if (documentIds != null) put("document_ids", buildJsonArray { documentIds.forEach { add(JsonPrimitive(it)) } })
+            if (checklist != null) put("checklist_id", checklist.id)
         },
     )
 

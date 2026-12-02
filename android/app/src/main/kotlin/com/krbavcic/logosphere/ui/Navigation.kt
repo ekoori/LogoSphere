@@ -52,6 +52,10 @@ import kotlinx.serialization.Serializable
 /** One of an alliance's or project's documents ([version]: an older one), or a new one for [groupId]. */
 @Serializable data class DocumentRoute(val id: String? = null, val groupId: String? = null, val version: Int? = null)
 
+/** An alliance's or project's checklists, and who ticked them (its managers). */
+@Serializable data class ChecklistsRoute(val groupId: String)
+@Serializable data class GroupTicksRoute(val groupId: String)
+
 /** The bottom bar's destinations. */
 enum class Tab(val route: Any, val label: String) {
     Trail(TrailRoute, "Trail"),
@@ -142,6 +146,10 @@ class Navigator(
     fun document(id: String, version: Int? = null) = controller.navigate(DocumentRoute(id = id, version = version))
 
     fun newDocument(groupId: String) = controller.navigate(DocumentRoute(groupId = groupId))
+
+    fun checklists(groupId: String) = controller.navigate(ChecklistsRoute(groupId))
+
+    fun groupTicks(groupId: String) = controller.navigate(GroupTicksRoute(groupId))
 
     /** This screen gives way to another (a new version of an opening, a group just started). */
     fun replace(open: Navigator.() -> Unit) {
