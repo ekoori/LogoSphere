@@ -11,7 +11,9 @@ import TwoPress from '../components/TwoPress';
 import { DemoTag } from '../components/DemoTags';
 import { ReportButton } from '../components/Safety';
 import { ExactSpot } from '../components/WhereLine';
-import { ANSWERS, comingText, hasEnded, repeatText, spotsText, whenText } from '../utils/events';
+import {
+    ANSWERS, CHECKIN_WORDS, comingText, hasEnded, myCheckinText, organiserMarked, repeatText, selfMarked, spotsText, whenText,
+} from '../utils/events';
 import { groupHref } from '../utils/returnTo';
 import { messagesHref } from '../utils/thread';
 import '../styles/EntityPage.css';
@@ -19,7 +21,7 @@ import '../styles/Events.css';
 import '../styles/Volunteering.css';
 
 const ANSWER_WORD = Object.fromEntries(ANSWERS);
-const ROSTER_GROUPS = [['going', 'Going'], ['maybe', 'Maybe'], ['no', 'Can’t']];
+const ROSTER_GROUPS = [['going', 'Going'], ['maybe', 'Maybe'], [null, 'Came without answering'], ['no', 'Can’t']];
 
 /** A date's roster: spots and everyone's answer, for its organisers and those going or maybe. */
 function Roster({ event, day, onChanged }) {
@@ -37,11 +39,11 @@ function Roster({ event, day, onChanged }) {
     if (!open) {
         return <button type="button" className="evt-link" onClick={() => setOpen(true)}>See the roster</button>;
     }
-    const takeOff = async (person) => {
+    const post = async (action, body) => {
         setBusy(true);
         setProblem('');
         try {
-            const res = await api.post(`/api/events/${event.id}/remove`, { day, user: person.id });
+            const res = await api.post(`/api/events/${event.id}/${action}`, { day, ...body });
             client.setQueryData(key, res.data);
             onChanged();
         } catch (err) {
@@ -49,6 +51,8 @@ function Roster({ event, day, onChanged }) {
         }
         setBusy(false);
     };
+    const takeOff = (person) => post('remove', { user: person.id });
+    const markCame = (person, came) => post('checkin', { user: person.id, came });
     if (!data) {
         return error
             ? <p className="evt-problem" role="alert">{error.response?.data?.message || "The roster didn't load."}</p>
@@ -61,15 +65,22 @@ function Roster({ event, day, onChanged }) {
             </p>
             {data.people.length === 0 && <p className="evt-soft">Nobody has answered for this date yet.</p>}
             {ROSTER_GROUPS.map(([answer, label]) => {
-                const people = data.people.filter((p) => p.answer === answer);
+                const people = data.people.filter((p) => (p.answer ?? null) === answer);
                 if (!people.length) return null;
                 return (
-                    <div key={answer}>
+                    <div key={answer ?? 'came'}>
                         <p className="vol-roster-group">{label} ({people.length})</p>
                         <ul>
                             {people.map((person) => (
                                 <li key={person.id}>
                                     <Link to={`/user?id=${person.id}`}>{person.name}</Link>
+                                    {person.checkin && <span className="vol-mark">✓ {CHECKIN_WORDS[person.checkin]}</span>}
+                                    {data.can_manage && data.checkin_open && (
+                                        <button type="button" className="evt-link" disabled={busy}
+                                                onClick={() => markCame(person, !organiserMarked(person.checkin))}>
+                                            {organiserMarked(person.checkin) ? 'Not here after all' : 'Came'}
+                                        </button>
+                                    )}
                                     {data.can_manage && (
                                         <TwoPress className="evt-link" label="Take off" disabled={busy}
                                                   confirmLabel={`Take ${person.name} off this date? They are told.`}
@@ -81,12 +92,86 @@ function Roster({ event, day, onChanged }) {
                     </div>
                 );
             })}
+            {data.can_manage && data.checkin_open && (
+                <WalkIn onAdd={(person) => markCame(person, true)} busy={busy}
+                        known={new Set(data.people.map((p) => p.id))} />
+            )}
             {problem && <p className="evt-problem" role="alert">{problem}</p>}
         </div>
     );
 }
 
 Roster.propTypes = { event: PropTypes.object.isRequired, day: PropTypes.string.isRequired, onChanged: PropTypes.func.isRequired };
+
+/** For organisers while a date takes check-ins: find a member who came without answering. */
+function WalkIn({ onAdd, busy, known }) {
+    const [q, setQ] = useState('');
+    const [found, setFound] = useState(null);
+    const look = async (e) => {
+        e.preventDefault();
+        if (!q.trim()) return;
+        try {
+            const res = await api.get('/api/search', { params: { q: q.trim(), kinds: 'user', limit: 8 } });
+            setFound((res.data.groups.find((g) => g.kind === 'user')?.items || []).filter((p) => !known.has(p.id)));
+        } catch {
+            setFound([]);
+        }
+    };
+    return (
+        <form className="vol-walkin" onSubmit={look}>
+            <label htmlFor="vol-walkin-q">Someone came without answering?</label>
+            <span className="vol-walkin-row">
+                <input id="vol-walkin-q" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Their name" />
+                <button type="submit" className="evt-btn" disabled={busy || !q.trim()}>Find</button>
+            </span>
+            {found && found.length === 0 && <span className="evt-soft">No one by that name who isn&rsquo;t on the roster.</span>}
+            {found && found.length > 0 && (
+                <ul>
+                    {found.map((person) => (
+                        <li key={person.id}>
+                            {person.name}
+                            <button type="button" className="evt-link" disabled={busy}
+                                    onClick={() => { onAdd(person); setFound(null); setQ(''); }}>Came</button>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </form>
+    );
+}
+
+WalkIn.propTypes = { onAdd: PropTypes.func.isRequired, busy: PropTypes.bool, known: PropTypes.instanceOf(Set).isRequired };
+
+/** "I'm here", for a date taking check-ins, from whoever said going or maybe or was marked. */
+function CheckIn({ event, time, onChanged }) {
+    const client = useQueryClient();
+    const [busy, setBusy] = useState(false);
+    const [problem, setProblem] = useState('');
+    const mine = time.my_checkin;
+    const here = async (on) => {
+        setBusy(true);
+        setProblem('');
+        try {
+            const res = await api.post(`/api/events/${event.id}/checkin`, { day: time.day, here: on });
+            client.setQueryData(['roster', event.id, time.day], res.data);
+            onChanged();
+        } catch (err) {
+            setProblem(err.response?.data?.message || "That didn't work. Please try again.");
+        }
+        setBusy(false);
+    };
+    return (
+        <div className="vol-checkin">
+            {mine && <span className="evt-soft">{myCheckinText(mine)} </span>}
+            {selfMarked(mine)
+                ? <button type="button" className="evt-link" disabled={busy} onClick={() => here(false)}>Take it back</button>
+                : <button type="button" className="evt-btn" disabled={busy} onClick={() => here(true)}>I&rsquo;m here</button>}
+            {problem && <p className="evt-problem" role="alert">{problem}</p>}
+        </div>
+    );
+}
+
+CheckIn.propTypes = { event: PropTypes.object.isRequired, time: PropTypes.object.isRequired, onChanged: PropTypes.func.isRequired };
 
 function EventDate({ event, time, send, busy, first, onChanged }) {
     const { text, zoneNote } = whenText(time, event.tz);
@@ -135,7 +220,10 @@ function EventDate({ event, time, send, busy, first, onChanged }) {
                     </ul>
                 </details>
             )}
-            {!time.skipped && (event.can_manage || inIt) && (
+            {time.checkin_open && (inIt || time.my_checkin || event.can_manage) && (
+                <CheckIn event={event} time={time} onChanged={onChanged} />
+            )}
+            {!time.skipped && (event.can_manage || inIt || time.my_checkin) && (
                 <Roster event={event} day={time.day} onChanged={onChanged} />
             )}
             {event.can_manage && !event.cancelled && event.repeats !== 'never' && !hasEnded(time) && (

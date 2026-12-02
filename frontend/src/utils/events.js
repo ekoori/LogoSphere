@@ -120,6 +120,23 @@ export function spotsText(spots, time) {
     return time.spots_left === 0 ? 'Full' : `${time.spots_left} of ${spots} spots left`;
 }
 
+/** Whose marks say someone came: the roster's words for a check-in. */
+export const CHECKIN_WORDS = { both: 'here: both said', self: 'here: they said', organiser: 'here: organiser said' };
+
+/** The viewer's own check-in, said to them. */
+export function myCheckinText(mark) {
+    if (mark === 'both') return 'You’re checked in, and an organiser marked you too.';
+    if (mark === 'self') return 'You said you’re here.';
+    if (mark === 'organiser') return 'An organiser marked you here.';
+    return '';
+}
+
+/** Whether a mark has the organiser's half. */
+export const organiserMarked = (mark) => mark === 'both' || mark === 'organiser';
+
+/** Whether a mark has the person's own half. */
+export const selfMarked = (mark) => mark === 'both' || mark === 'self';
+
 export function comingText(time) {
     const bits = [];
     if (time?.going) bits.push(`${time.going} going`);

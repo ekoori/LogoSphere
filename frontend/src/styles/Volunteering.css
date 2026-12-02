@@ -105,3 +105,9 @@ details.vol-checklist summary { cursor: pointer; color: var(--ink); font-weight:
 .vol-roster li { display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; align-items: center; min-height: 32px; overflow-wrap: anywhere; }
 .vol-roster-group { margin: 0.4rem 0 0.1rem; color: var(--ink-soft); font-size: var(--fs-sm); font-weight: 600; }
 .vol-event-link { margin: 0.6rem 0; padding: 0.5rem 0.8rem; border-radius: var(--r-md, 8px); background: var(--surface-2); overflow-wrap: anywhere; }
+.vol-mark { color: var(--ink-soft); font-size: var(--fs-sm); }
+.vol-checkin { display: flex; flex-wrap: wrap; gap: 0.3rem 0.6rem; align-items: center; margin: 0.4rem 0; }
+.vol-walkin { display: grid; gap: 0.3rem; margin-top: 0.5rem; }
+.vol-walkin label { font-size: var(--fs-sm); font-weight: 600; }
+.vol-walkin-row { display: flex; gap: 0.4rem; min-width: 0; }
+.vol-walkin-row input { flex: 1; min-width: 0; }

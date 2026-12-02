@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { comingText, hasEnded, lengthText, ordinal, repeatText, spotsText, tileOf, whenText } from './events';
+import {
+    CHECKIN_WORDS, comingText, hasEnded, lengthText, myCheckinText, ordinal, organiserMarked, repeatText, selfMarked, spotsText,
+    tileOf, whenText,
+} from './events';
 
 const opts = { locale: 'en-GB', viewerZone: 'Europe/Paris', now: new Date('2027-01-01T00:00:00Z') };
 
@@ -64,5 +67,15 @@ describe('spots', () => {
         expect(spotsText(5, { spots_left: 2 })).toBe('2 of 5 spots left');
         expect(spotsText(5, { spots_left: 0 })).toBe('Full');
         expect(spotsText(null, { spots_left: null })).toBe('');
+    });
+});
+
+describe('check-ins', () => {
+    it('says whose marks', () => {
+        expect(CHECKIN_WORDS.both).toBe('here: both said');
+        expect(myCheckinText('organiser')).toBe('An organiser marked you here.');
+        expect(myCheckinText(null)).toBe('');
+        expect([organiserMarked('both'), organiserMarked('self'), selfMarked('self'), selfMarked('organiser')])
+            .toEqual([true, false, true, false]);
     });
 });
