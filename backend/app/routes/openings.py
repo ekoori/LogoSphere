@@ -292,11 +292,15 @@ def _enrich_service(s, viewer, include_exchanges=False, ctx=None):
     else:
         d['distance'] = None
     if include_exchanges:
-        # Who confirms sees each acceptance's ticks; whoever accepted, what is still to tick.
+        # Who confirms sees each acceptance's ticks; whoever accepted, what is still to tick. Beside the
+        # acceptances, not in them, so the list and this read tell the same about those.
         asks = requirements.items_for(s)
-        for a in d['pending_acceptances'] + ([d['my_acceptance']] if d['my_acceptance'] else []):
-            a['ticks'] = requirements.shown(a.get('take_part_id'))
-            a['missing'] = requirements.missing(asks, a.get('take_part_id')) if a['status'] == 'pending' else []
+        d['acceptance_ticks'] = {
+            a['accepter_id']: {
+                'ticks': requirements.shown(a.get('take_part_id')),
+                'missing': requirements.missing(asks, a.get('take_part_id')) if a['status'] == 'pending' else [],
+            }
+            for a in d['pending_acceptances'] + ([d['my_acceptance']] if d['my_acceptance'] else [])}
         d['point'] = places.exact_spot(s.place)
         d['exchanges'] = Service.acceptances(sid, status='confirmed')
         # Previous versions of this opening (each frozen because it had a

@@ -84,15 +84,16 @@ def test_requirements_are_ticked_to_take_part(people):
     assert (status, said['missing']) == (400, ['Bring gloves']), said
     assert accept(ben, oid, ticks=['18 or older', 'Bring gloves'])[0] == 200
 
-    pending = opening(ada, oid)['pending_acceptances']
-    assert sorted(t['words'] for t in pending[0]['ticks']) == ['18 or older', 'Bring gloves']
-    assert pending[0]['missing'] == []
+    seen = opening(ada, oid)
+    ticks = seen['acceptance_ticks'][seen['pending_acceptances'][0]['accepter_id']]
+    assert sorted(t['words'] for t in ticks['ticks']) == ['18 or older', 'Bring gloves']
+    assert ticks['missing'] == []
 
     # A new item after they accepted: Confirm waits until they tick it too.
     assert ada.patch(f'/api/openings/{oid}', {'requirements': ['18 or older', 'Bring gloves', 'Closed shoes']})[0] == 200
     status, said = confirm(ada, oid, ben)
     assert (status, said['missing']) == (409, ['Closed shoes']), said
-    assert opening(ben, oid)['my_acceptance']['missing'] == ['Closed shoes']
+    assert opening(ben, oid)['acceptance_ticks'][str(ben.id)]['missing'] == ['Closed shoes']
     assert accept(ben, oid, ticks=['Closed shoes'])[0] == 400           # every item, each time
     assert accept(ben, oid, ticks=['18 or older', 'Bring gloves', 'Closed shoes'])[0] == 200
     status, said = confirm(ada, oid, ben)

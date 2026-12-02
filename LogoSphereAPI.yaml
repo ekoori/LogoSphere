@@ -4429,6 +4429,20 @@ components:
                 - $ref: '#/components/schemas/OpeningActivity'
               nullable: true
               description: Present only when cadence is "perpetual".
+            acceptance_ticks:
+              type: object
+              description: >-
+                Single opening read only. By accepter_id, for the pending acceptances the viewer may
+                confirm and the viewer's own: what was ticked, and (pending) what is still to tick.
+              additionalProperties:
+                type: object
+                properties:
+                  ticks:
+                    type: array
+                    items: { $ref: '#/components/schemas/Tick' }
+                  missing:
+                    type: array
+                    items: { type: string }
 
     Acceptance:
       type: object
@@ -4439,14 +4453,6 @@ components:
         exchange_id: { type: string, format: uuid, nullable: true }
         created_at: { type: string, format: date-time }
         take_part_id: { type: string, format: uuid, nullable: true }
-        ticks:
-          type: array
-          description: "Single opening read only: what was ticked, its words then, and when"
-          items: { $ref: '#/components/schemas/Tick' }
-        missing:
-          type: array
-          items: { type: string }
-          description: "Single opening read only: requirements not yet ticked (pending acceptances)"
 
     Tick:
       type: object
