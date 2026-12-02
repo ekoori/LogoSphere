@@ -255,8 +255,21 @@ def _message_received(e, origin, add, now, rng, sp, state):
         f'answer:{e.key}', member_id=e.actor_id, essential=True)
 
 
+@_reaction()
+def _event_new(e, origin, add, now, rng, sp, state):
+    """A new event in a demo sphere: a persona or two say whether they're coming (and, going, check in on the day)."""
+    candidates = [p for p in sp.get(e.sphere_id, []) if p != e.actor_id]
+    if not candidates:
+        return
+    count = min(len(candidates), 2 if origin == 'real' else 1)
+    for persona in rng.sample(candidates, count):
+        add(persona, 'reply_event', {'event_id': e.ref['event_id']}, _later(rng, now, 5, 60), origin, e,
+            f"reply_event:{e.ref['event_id']}:{persona}", member_id=e.actor_id if origin == 'real' else None)
+
+
 REACTIONS = {
     'accept_request': _accept_request,
+    'event_new': _event_new,
     'new_follower': _new_follower,
     'receipt_received': _receipt_received,
     'new_opening': _new_opening,

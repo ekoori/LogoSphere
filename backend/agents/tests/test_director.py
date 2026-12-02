@@ -210,3 +210,54 @@ def test_a_post_can_ask_for_its_banner(world):
     w.routes[('POST', '/api/openings')] = {'service_id': 'o-two'}
     detail = w.d.do_post_opening(w.d.personas[JOE], {'sphere_id': SPHERE, 'kind': 'need', 'banner': False})
     assert not any(c[1] == 'UPLOAD' for c in w.calls) and 'banner' not in detail
+
+
+# ── Volunteering (docs/plans/2026-12-02-volunteering-design.md, "The personas") ──
+def test_a_persona_ticks_what_an_opening_asks_when_taking_it_up(world):
+    w = world
+    w.routes[('GET', '/api/openings/o-1')] = {
+        'title': 'Creek planting', 'requirements': ['Bring gloves'],
+        'checklist': {'title': 'Site safety', 'items': [{'words': 'I read the safety notes'}]}}
+    w.d.do_accept(w.d.personas[MARIE], {'service_id': 'o-1'})
+    assert (MARIE, 'POST', '/api/openings/o-1/accept', {'ticks': ['Bring gloves', 'I read the safety notes']}) in w.calls
+
+
+def test_a_persona_post_says_its_kind_and_time(world):
+    w = world
+    w.routes[('POST', '/api/openings')] = {'service_id': 'o-new'}
+    w.d._writer = SimpleNamespace(opening=lambda *a, **k: SimpleNamespace(
+        title='Help at the creek', description='Planting morning.', kind='help', time_commitment='About 3 h, once'))
+    w.d.do_post_opening(w.d.personas[JOE], {'sphere_id': SPHERE, 'kind': 'need', 'banner': False})
+    sent = next(c[3] for c in w.calls if c[1] == 'POST' and c[2] == '/api/openings')
+    assert (sent['kind'], sent['time_commitment']) == ('help', 'About 3 h, once')
+
+
+def test_a_persona_goes_to_a_demo_event_and_checks_in_on_the_day(world):
+    w = world
+    eid = '00000000-0000-0000-0000-0000000000ee'
+    starts = NOW + timedelta(days=2)
+    w.routes[('GET', f'/api/events/{eid}')] = {
+        'id': eid, 'title': 'Working bee', 'is_demo': True, 'sphere_id': SPHERE, 'spots': 5,
+        'times': [{'day': starts.date().isoformat(), 'starts_at': starts.isoformat(), 'spots_left': 3}]}
+    n = {'notification_id': 'n9', 'created_at': '2026-11-20T09:59:00', 'type': 'event_new', 'actor_id': REAL,
+         'actor_is_agent': False, 'link': f'/event?id={eid}', 'is_read': False}
+    e = w.d._from_notification(MARIE, n)
+    assert (e.kind, e.sphere_id, e.ref) == ('event_new', SPHERE, {'event_id': eid})
+
+    w.d.rng.random = lambda: 0.9                     # going, not maybe
+    detail = w.d.do_reply_event(w.d.personas[JOE], {'event_id': eid})
+    assert (JOE, 'POST', f'/api/events/{eid}/reply', {'day': starts.date().isoformat(), 'answer': 'going'}) in w.calls
+    assert 'said going' in detail
+    task = w.store.queue[-1]
+    assert task['action'] == 'checkin' and task['due_at'] >= starts
+    w.d.do_checkin(w.d.personas[JOE], task['payload'])
+    assert (JOE, 'POST', f'/api/events/{eid}/checkin', {'day': starts.date().isoformat()}) in w.calls
+
+
+def test_personas_stay_out_of_events_outside_demo_spheres(world):
+    w = world
+    eid = '00000000-0000-0000-0000-0000000000ef'
+    w.routes[('GET', f'/api/events/{eid}')] = {'id': eid, 'is_demo': False, 'sphere_id': 'real-sphere', 'times': []}
+    n = {'notification_id': 'n10', 'created_at': '2026-11-20T09:59:00', 'type': 'event_new', 'actor_id': REAL,
+         'actor_is_agent': False, 'link': f'/event?id={eid}', 'is_read': False}
+    assert w.d._from_notification(MARIE, n) is None

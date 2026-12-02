@@ -32,6 +32,9 @@ FRANKL = ('creative: something made or given; experiential: something received o
 class OpeningText(BaseModel):
     title: str
     description: str
+    # Help, give or lend (docs/plans/2026-12-02-volunteering-design.md, section 1); for help, how much time.
+    kind: Optional[Literal['help', 'give', 'lend']] = None
+    time_commitment: Optional[str] = None
 
 
 class ReceiptText(BaseModel):
@@ -153,7 +156,10 @@ class Writer:
                   f"Post a new {'offer of help' if kind == 'offer' else 'request for help (a need)'} {where}. "
                   f"{hint}\n"
                   + (f"Recent openings here - don't repeat them:\n{avoid}\n" if avoid else '')
-                  + "Return a title under 70 characters (no quotes) and a description of one to three sentences.")
+                  + "Return a title under 70 characters (no quotes) and a description of one to three sentences. "
+                  "Say its kind: help (time and help), give (a thing to give away) or lend (a thing to lend or "
+                  "borrow). For help, add how much time it takes in a few words, like \"About 2 h, once\" or "
+                  "\"An afternoon a month\".")
         return self._ask(OpeningText, prompt)
 
     def receipt(self, persona, exchange, other_name, gave, cards):

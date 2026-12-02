@@ -131,3 +131,12 @@ def test_a_new_member_is_welcomed():
     plans, _ = run([Event('member_joined', 'j:1', REAL, False, SPHERE)])
     assert [p.action for p in plans] == ['follow'] and plans[0].payload == {'user_id': REAL}
     assert plans[0].persona_id in PERSONAS
+
+
+def test_a_new_demo_event_gets_an_answer_or_two_never_from_who_put_it_on():
+    e = Event('event_new', 'n:ev', 'p-emma', True, SPHERE, 'p-joe', ref={'event_id': 'ev1'})
+    _, state = run([Event('new_follower', 'n:0', REAL, False, SPHERE, 'p-joe')])     # a member was here: credits
+    plans, _ = run([e], state=state, seed=4)
+    replies = [p for p in plans if p.action == 'reply_event']
+    assert 1 <= len(replies) <= 2 and all(p.persona_id != 'p-emma' for p in replies)
+    assert all(p.payload == {'event_id': 'ev1'} for p in replies)

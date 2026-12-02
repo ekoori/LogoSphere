@@ -8,7 +8,7 @@ ones that are due. Personas act only through the platform API.
 import logging
 import random
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from agents import config, store
 from agents.personas import load as load_personas
@@ -185,6 +185,16 @@ class Director:
             return Event('accept_request', key, actor, agent, sphere, pid, {'service_id': sid})
         if kind == 'new_follower':
             return Event('new_follower', key, actor, agent, self.home_sphere(pid), pid)
+        if kind == 'event_new':
+            eid = _link_id(n.get('link'))
+            try:
+                event = self.api(pid).get(f'/api/events/{eid}') if eid else None
+            except PlatformError:
+                return None
+            sphere = (event or {}).get('sphere_id')
+            if not event or not event.get('is_demo') or sphere not in self.sphere_personas:
+                return None          # not a demo sphere: personas stay out of it
+            return Event('event_new', key, actor, agent, sphere, pid, {'event_id': eid})
         if kind == 'message' and not agent:
             # One notification stands for every message since the persona last answered.
             return Event('message_received', key, actor, False, self.home_sphere(pid), pid)
@@ -397,7 +407,11 @@ class Director:
 
     def do_accept(self, p, payload):
         api, sid = self.api(p.user_id), payload['service_id']
-        api.post(f'/api/openings/{sid}/accept', {})
+        # In a demo sphere a persona ticks what the opening asks, its own items and its checklist's, like a member.
+        opening = api.get(f'/api/openings/{sid}')
+        ticks = list(opening.get('requirements') or []) + [
+            i['words'] for i in (opening.get('checklist') or {}).get('items') or [] if i.get('words')]
+        api.post(f'/api/openings/{sid}/accept', {'ticks': ticks} if ticks else {})
         title = (self.openings.get(sid) or {}).get('title') or sid
         return f"offered to take up '{title}'"
 
@@ -459,6 +473,30 @@ class Director:
         api.post(f'/api/exchange/{xid}/comment', {'type': 'other', 'text': text.text})
         return f"acknowledged '{story['title']}'"
 
+    def do_reply_event(self, p, payload):
+        """Going (maybe, now and then, or when it's full) to the next date not yet answered; going, check in then."""
+        api, eid = self.api(p.user_id), payload['event_id']
+        event = api.get(f'/api/events/{eid}')
+        if event.get('cancelled') or not event.get('is_demo'):
+            return 'left it: cancelled, or not a demo sphere'
+        now = self.clock()
+        times = [t for t in event.get('times') or [] if not t.get('skipped') and not t.get('my_answer')
+                 and datetime.fromisoformat(t['starts_at']) > now]
+        if not times:
+            return 'no date to answer'
+        t = times[0]
+        full = event.get('spots') and t.get('spots_left') == 0
+        answer = 'maybe' if full or self.rng.random() < 0.25 else 'going'
+        api.post(f'/api/events/{eid}/reply', {'day': t['day'], 'answer': answer})
+        if answer == 'going':
+            at = datetime.fromisoformat(t['starts_at']) + timedelta(minutes=self.rng.randint(0, 25))
+            store.enqueue(at, p.user_id, 'checkin', {'event_id': eid, 'day': t['day']}, 'ripple', event.get('sphere_id'))
+        return f"said {answer} to '{event.get('title')}' on {t['day']}"
+
+    def do_checkin(self, p, payload):
+        self.api(p.user_id).post(f"/api/events/{payload['event_id']}/checkin", {'day': payload['day']})
+        return f"checked in to {payload['event_id']} on {payload['day']}"
+
     def do_post_opening(self, p, payload):
         sid, kind = payload['sphere_id'], payload.get('kind') or 'offer'
         sphere = self.spheres.get(sid) or {}
@@ -468,9 +506,14 @@ class Director:
         text = self.writer.opening(p, sphere, kind, project=project, recent=recent)
         if text is None:
             return 'declined to write'
-        created = self.api(p.user_id).post('/api/openings', {
-            'type': kind, 'title': text.title[:120], 'description': text.description,
-            'sphere_id': sid, 'sphere_name': sphere.get('name'), 'project_name': project})
+        body = {'type': kind, 'title': text.title[:120], 'description': text.description,
+                'sphere_id': sid, 'sphere_name': sphere.get('name'), 'project_name': project}
+        kind_of, time = getattr(text, 'kind', None), getattr(text, 'time_commitment', None)
+        if kind_of in ('help', 'give', 'lend'):
+            body['kind'] = kind_of
+            if kind_of == 'help' and time:
+                body['time_commitment'] = time.strip()[:60]
+        created = self.api(p.user_id).post('/api/openings', body)
         detail = f"posted {kind} '{text.title}'"
         # About a third of posts get a picture; a queued post can ask for one
         # (or none) with payload['banner']. The daily image budget holds either way.
