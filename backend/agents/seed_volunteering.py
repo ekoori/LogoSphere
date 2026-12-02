@@ -69,7 +69,7 @@ def main():
 
     docs = api.get(f'/api/groups/{pid}/documents').get('documents') or []
     guide = next((d for d in docs if d['title'] == GUIDE_TITLE), None) or api.post(
-        f'/api/groups/{pid}/documents', {'title': GUIDE_TITLE, 'body': GUIDE})
+        f'/api/groups/{pid}/documents', {'title': GUIDE_TITLE, 'body': GUIDE})['document']
     log.info('document %s', guide['id'])
 
     lists = api.get(f'/api/groups/{pid}/checklists').get('checklists') or []
