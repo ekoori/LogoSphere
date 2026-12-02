@@ -12,7 +12,7 @@ from app.middleware.session_middleware import validate_session
 from app.models.notification import Notification
 from app.utils.demo import is_agent, is_demo_sphere
 from app.utils.access import Sight, as_uuid
-from app.utils import documents, evidence, groups, messaging, openings_feed, places, requirements, safety
+from app.utils import checklists, documents, evidence, groups, messaging, openings_feed, places, requirements, safety
 from app.utils.search_vectors import invalidate_index
 
 logger = logging.getLogger(__name__)
@@ -202,6 +202,17 @@ def _attachable(ids, provider_id, project_name, sphere_id):
     return wanted, None
 
 
+def _carried_checklist(checklist_id, provider_id, project_name, sphere_id):
+    """(checklist uuid or None, None) or (None, why not): one checklist of a group the opening belongs to."""
+    if checklist_id is None:
+        return None, None
+    found = checklists.get(checklist_id) if isinstance(checklist_id, str) else None
+    mine = _its_groups(provider_id, project_name, sphere_id)
+    if not found or found['removed'] or as_uuid(found['group_id']) not in mine:
+        return None, 'Use a checklist of the group it is posted as, or of its project.'
+    return uuid.UUID(found['id']), None
+
+
 class _ListContext:
     """What the marketplace list needs, read once per request. Built opening
     by opening it took ~5 queries each - over a second for the demo's ~130."""
@@ -337,11 +348,14 @@ def _enrich_service(s, viewer, include_exchanges=False, ctx=None):
             }
             for a in d['pending_acceptances'] + ([d['my_acceptance']] if d['my_acceptance'] else [])}
         d['documents'] = documents.titles(s.document_ids)
-        if can_manage:      # what its edit form may attach: the documents of its group and its project
+        d['checklist'] = checklists.on_opening(s.checklist_id)
+        if can_manage:      # what its edit form may attach: the documents and checklists of its group and project
+            its = list(filter(None, map(groups.find, _its_groups(s.provider_id, s.project_name, s.sphere_id))))
             d['attachable_documents'] = [
-                {**doc, 'group_id': str(g.id), 'group_name': g.name}
-                for g in filter(None, map(groups.find, _its_groups(s.provider_id, s.project_name, s.sphere_id)))
-                for doc in documents.of_group(g.id)]
+                {**doc, 'group_id': str(g.id), 'group_name': g.name} for g in its for doc in documents.of_group(g.id)]
+            d['attachable_checklists'] = [
+                {'id': c['id'], 'title': c['title'], 'group_id': str(g.id), 'group_name': g.name}
+                for g in its for c in checklists.of_group(g.id)]
         d['point'] = places.exact_spot(s.place)
         d['exchanges'] = Service.acceptances(sid, status='confirmed')
         # Previous versions of this opening (each frozen because it had a
@@ -408,7 +422,11 @@ def create_service(user_id=None):
                                       data.get('sphere_id'))
         if wrong:
             return jsonify({'message': wrong}), 400
-        data = {**data, 'document_ids': attached}
+        carried, wrong = _carried_checklist(data.get('checklist_id'), provider_id, data.get('project_name'),
+                                            data.get('sphere_id'))
+        if wrong:
+            return jsonify({'message': wrong}), 400
+        data = {**data, 'document_ids': attached, 'checklist_id': carried}
 
         new_service = Service.create(data=data, provider_id=provider_id)
         logger.info(f"Created service {new_service.service_id}")
@@ -451,7 +469,7 @@ def edit_opening(service_id, user_id=None):
         if 'values' in data and isinstance(data['values'], list):
             edits['values'] = data['values']
         # These may come unchanged with the rest of a form: only a change counts.
-        said = {'kind', 'borrow', 'time_commitment', 'requirements', 'document_ids'} & set(data)
+        said = {'kind', 'borrow', 'time_commitment', 'requirements', 'document_ids', 'checklist_id'} & set(data)
         if said & {'kind', 'borrow', 'time_commitment'}:
             kind, wrong = _kind_and_time(data, was=service)
             if wrong:
@@ -472,6 +490,13 @@ def edit_opening(service_id, user_id=None):
                 return jsonify({'message': wrong}), 400
             if attached != service.document_ids:
                 edits['document_ids'] = attached
+        if 'checklist_id' in said:
+            carried, wrong = _carried_checklist(data['checklist_id'], service.provider_id, service.project_name,
+                                                service.sphere_id)
+            if wrong:
+                return jsonify({'message': wrong}), 400
+            if carried != service.checklist_id:
+                edits['checklist_id'] = carried
         if not edits and said:
             return jsonify({'message': 'Opening updated', 'versioned': False,
                             'service': service.to_dict(include_image=False)}), 200
@@ -685,7 +710,7 @@ def accept_service(service_id, user_id=None):
         ticked = requirements.check_ticks(data.get('ticks', []))
         if ticked is None:
             return jsonify({'message': 'Ticks are a list of the items ticked.'}), 400
-        unticked = [i['words'] for i in asks if i['key'] not in ticked]
+        unticked = requirements.unticked(asks, ticked)
 
         # One acceptance per actor. The opening is NOT locked here — it stays
         # available to others until the provider confirms one of the pending
@@ -701,6 +726,7 @@ def accept_service(service_id, user_id=None):
                     take_part = requirements.new_take_part()
                     Service.set_take_part(service_uuid, uuid.UUID(existing['accepter_id']), take_part)
                 requirements.record(take_part, user_id, service_uuid, asks, ticked)
+                checklists.note(service, take_part, user_id)
                 existing = Service.acceptance_for_actor(service_uuid, uuid.UUID(str(user_id)))
             msg = 'Already confirmed' if existing['status'] == 'confirmed' else 'Awaiting confirmation'
             return jsonify({'message': msg, 'acceptance': existing}), 200
@@ -715,6 +741,7 @@ def accept_service(service_id, user_id=None):
                                   acting_user_id=acting_user_id, acting_user_name=acting_user_name,
                                   take_part_id=take_part)
         requirements.record(take_part, user_id, service_uuid, asks, ticked)
+        checklists.note(service, take_part, user_id)
 
         # Notify whoever can actually read a notification: for an opening
         # posted as an entity, that's the human who acted on its behalf

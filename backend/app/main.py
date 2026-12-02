@@ -60,6 +60,7 @@ from app.routes.openings import share_service
 from app.models.openings import Service
 from app.routes import announcements as announcement_routes
 from app.routes import documents as document_routes
+from app.routes import checklists as checklist_routes
 from app.routes import invites as invite_routes
 from app.routes.search import search, search_vicinity
 from app.routes.demo import get_demo, join_demo
@@ -201,6 +202,7 @@ message_routes.register(app)
 event_routes.register(app)
 announcement_routes.register(app)
 document_routes.register(app)
+checklist_routes.register(app)
 invite_routes.register(app)
 activity_routes.register(app)
 app.add_url_rule('/api/search', view_func=search, methods=['GET', 'OPTIONS'])

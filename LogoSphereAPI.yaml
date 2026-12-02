@@ -79,6 +79,7 @@ tags:
   - name: Announcements
   - name: Invitations
   - name: Documents
+  - name: Checklists
 
 paths:
 
@@ -1569,6 +1570,13 @@ paths:
                   maxItems: 10
                   items: { type: string, format: uuid }
                   description: Documents of the group it is posted as, or of the project it names
+                checklist_id:
+                  type: string
+                  format: uuid
+                  nullable: true
+                  description: >-
+                    One checklist of the group it is posted as, or of the project it names; whoever takes it up
+                    ticks its items beside the opening's own
                 also_sphere_ids:
                   type: array
                   items: { type: string, format: uuid }
@@ -1637,9 +1645,9 @@ paths:
     patch:
       summary: "Edit an opening (its provider); once it has exchanges the edit becomes a new version"
       description: >-
-        Any of title, description, values, kind, time_commitment, requirements, document_ids, borrow (older apps:
-        true makes it a loan, false a gift). Fields sent unchanged are no edit. Changed requirements
-        must be ticked by whoever already accepted before Confirm.
+        Any of title, description, values, kind, time_commitment, requirements, document_ids, checklist_id (null
+        takes it off), borrow (older apps: true makes it a loan, false a gift). Fields sent unchanged are no edit.
+        Changed requirements, or a changed checklist, must be ticked by whoever already accepted before Confirm.
       operationId: editOpening
       tags: [Openings]
       parameters:
@@ -1705,7 +1713,9 @@ paths:
                 ticks:
                   type: array
                   items: { type: string }
-                  description: The requirements ticked, by their words. Leaving it out means an older app.
+                  description: >-
+                    The items ticked, by their words: the opening's own and its checklist's. Leaving it out means
+                    an older app.
       responses:
         '200':
           description: Acceptance recorded (or already existed).
@@ -3923,6 +3933,113 @@ paths:
         '404': { description: "Not there." }
       tags: [Documents]
 
+  /api/groups/{group_id}/checklists:
+    parameters:
+      - { name: group_id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: An alliance's or project's checklists (a sphere has none)
+      operationId: listChecklists
+      responses:
+        '200':
+          description: "`checklists` by title, and `can_manage`."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  checklists: { type: array, items: { $ref: '#/components/schemas/Checklist' } }
+                  can_manage: { type: boolean }
+        '403': { description: "Not inside its sphere." }
+        '404': { description: "No such group." }
+      tags: [Checklists]
+    post:
+      summary: Make a checklist (the group's managers)
+      operationId: createChecklist
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChecklistInput' }
+      responses:
+        '201':
+          description: Made.
+          content:
+            application/json:
+              schema: { type: object, properties: { checklist: { $ref: '#/components/schemas/Checklist' } } }
+        '400': { description: "A sphere; no title or items; too many or too long; a document not the group's." }
+        '403': { description: "Not a manager." }
+        '409': { description: "A closed project, or the group keeps 50 already." }
+      tags: [Checklists]
+
+  /api/checklists/{checklist_id}:
+    parameters:
+      - { name: checklist_id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      summary: Change a checklist (the group's managers)
+      description: >-
+        Whoever already took up an opening carrying it ticks any new items before Confirm. Ticks already made
+        keep the words of their moment.
+      operationId: editChecklist
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChecklistInput' }
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { type: object, properties: { checklist: { $ref: '#/components/schemas/Checklist' } } }
+        '400': { description: "As for making one." }
+        '403': { description: "Not a manager." }
+        '404': { description: "Not there, or removed." }
+      tags: [Checklists]
+    delete:
+      summary: Remove a checklist (the group's managers); openings stop asking for it
+      operationId: removeChecklist
+      responses:
+        '200': { description: Removed. }
+        '403': { description: "Not a manager." }
+        '404': { description: "Not there, or removed." }
+      tags: [Checklists]
+
+  /api/groups/{group_id}/ticks:
+    parameters:
+      - { name: group_id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Who ticked the group's checklists (its managers), newest first
+      description: >-
+        One row per taking-up of an opening that carried one of the group's checklists: who, which opening,
+        and each item they ticked (the opening's own too) with when. A tick is the person's own word, not a check.
+      operationId: listGroupTicks
+      parameters:
+        - { name: before, in: query, required: false, schema: { type: string, format: date-time },
+            description: The `next` of the page before }
+      responses:
+        '200':
+          description: A page of 30.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  next: { type: string, format: date-time, nullable: true }
+                  ticks:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        take_part_id: { type: string, format: uuid }
+                        made_at: { type: string, format: date-time }
+                        opening: { type: object, properties: { id: { type: string }, title: { type: string } } }
+                        person: { type: object, properties: { id: { type: string }, name: { type: string } } }
+                        ticks: { type: array, items: { $ref: '#/components/schemas/Tick' } }
+        '400': { description: "`before` isn't a time." }
+        '403': { description: "Not a manager." }
+        '404': { description: "No such group." }
+      tags: [Checklists]
+
   /api/announcements/{group_id}:
     parameters:
       - { name: group_id, in: path, required: true, schema: { type: string } }
@@ -4501,6 +4618,7 @@ components:
           type: array
           items: { type: string, format: uuid }
           description: Documents of its group it attaches
+        checklist_id: { type: string, format: uuid, nullable: true, description: The group checklist it carries }
 
     OpeningEnriched:
       allOf:
@@ -4530,6 +4648,23 @@ components:
                 Single opening read, for who may manage it: the documents of the group it is posted as and of
                 its project, with `group_name`
               items: { $ref: '#/components/schemas/DocumentSummary' }
+            checklist:
+              allOf:
+                - $ref: '#/components/schemas/Checklist'
+              nullable: true
+              description: "Single opening read only: the checklist it carries (with `group_name`), unless removed"
+            attachable_checklists:
+              type: array
+              description: >-
+                Single opening read, for who may manage it: the checklists of the group it is posted as and of
+                its project
+              items:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  title: { type: string }
+                  group_id: { type: string, format: uuid }
+                  group_name: { type: string }
             acceptance_ticks:
               type: object
               description: >-
@@ -4622,6 +4757,40 @@ components:
               made_at: { type: string, format: date-time }
               made_by: { type: string, format: uuid, nullable: true }
         can_manage: { type: boolean }
+
+    ChecklistInput:
+      type: object
+      properties:
+        title: { type: string, maxLength: 120 }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: Lines, or an item linking one of the group's own documents
+          items:
+            oneOf:
+              - { type: string, maxLength: 200 }
+              - type: object
+                properties:
+                  words: { type: string, maxLength: 200 }
+                  document_id: { type: string, format: uuid, nullable: true }
+
+    Checklist:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        group_id: { type: string, format: uuid }
+        group_name: { type: string, description: "On an opening" }
+        title: { type: string }
+        updated_at: { type: string, format: date-time }
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              words: { type: string }
+              document_id: { type: string, format: uuid, nullable: true, description: "Null once it is removed" }
+              document_title: { type: string, nullable: true }
 
     Tick:
       type: object

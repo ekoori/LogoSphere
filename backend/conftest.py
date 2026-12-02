@@ -397,3 +397,22 @@ def pytest_unconfigure(config):
     sys.stdout.flush()
     sys.stderr.flush()
     os._exit(_EXIT['status'])
+
+
+@pytest.fixture
+def project(db, people):
+    """A project of Ada's in her sphere (for documents and checklists), and everything written for it."""
+    ada, sphere = people['ada'], people['sphere']
+    name = f'Docs test project {uuid.uuid4().hex[:8]}'
+    status, made = ada.post('/api/projects', {'name': name, 'description': 'x', 'sphere_id': str(sphere)})
+    assert status == 201, made
+    pid = uuid.UUID(made['project_id'])
+    yield {**people, 'project': pid, 'project_name': name}
+    for row in db.execute('SELECT document_id FROM group_documents WHERE group_id = %s', [pid]):
+        db.execute('DELETE FROM document_versions WHERE document_id = %s', [row.document_id])
+    db.execute('DELETE FROM group_documents WHERE group_id = %s', [pid])
+    for row in db.execute('SELECT checklist_id FROM group_checklists WHERE group_id = %s', [pid]):
+        db.execute('DELETE FROM checklists_by_id WHERE checklist_id = %s', [row.checklist_id])
+    db.execute('DELETE FROM group_checklists WHERE group_id = %s', [pid])
+    db.execute('DELETE FROM group_ticks WHERE group_id = %s', [pid])
+    db.execute('DELETE FROM projects WHERE project_id = %s', [pid])

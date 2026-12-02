@@ -194,7 +194,7 @@ be tried.
 
 - [x] V1 Help/Give/Lend and time commitment (server, spec, tests; site; app; deploy)
 - [x] V2 The opening's own requirements, ticked for each exchange; Confirm gated
-- [ ] V3 Group documents: write, version, read; attach to openings
+- [x] V3 Group documents: write, version, read; attach to openings
 - [ ] V4 Group checklists; on openings; managers' Ticks tab
 - [ ] V5 Event spots; the link between an event and a Help opening; the roster
 - [ ] V6 Check-in both ways

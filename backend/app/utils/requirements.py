@@ -23,6 +23,9 @@ DDL = (
     # Whose ticks are whose, for their data export and for deleting an account.
     'CREATE TABLE IF NOT EXISTS take_parts_by_user ('
     'user_id uuid, take_part_id uuid, service_id uuid, made_at timestamp, PRIMARY KEY ((user_id), take_part_id))',
+    # Where it is listed for a group's managers (app/utils/checklists.py), so it can be moved or removed.
+    'ALTER TABLE take_parts_by_user ADD IF NOT EXISTS listed_for uuid',
+    'ALTER TABLE take_parts_by_user ADD IF NOT EXISTS listed_at timestamp',
 )
 
 OLD_APP = ("This opening asks you to tick a few things before you take it up. "
@@ -58,8 +61,18 @@ def clean(items):
 
 
 def items_for(service):
-    """Every item to tick for this opening: [{key, words}], in order."""
-    return [{'key': w, 'words': w} for w in (getattr(service, 'requirements', None) or [])]
+    """Every item to tick for this opening: [{key, words}], in order: its own, then its group checklist's (whose
+    keys differ, so an item in both keeps a tick of each). Clients tick by the words."""
+    own = [{'key': w, 'words': w} for w in (getattr(service, 'requirements', None) or [])]
+    if getattr(service, 'checklist_id', None):
+        from app.utils import checklists
+        own += checklists.items_to_tick(service.checklist_id)
+    return own
+
+
+def unticked(items, ticked):
+    """The words of the items not among those ticked, each once."""
+    return list(dict.fromkeys(i['words'] for i in items if i['words'] not in ticked))
 
 
 def check_ticks(ticks):
@@ -81,7 +94,7 @@ def record(take_part_id, user_id, service_id, items, ticked):
     have = {t['item'] for t in ticks_of(take_part_id)}
     wrote = False
     for item in items:
-        if item['key'] in ticked and item['key'] not in have:
+        if item['words'] in ticked and item['key'] not in have:
             session.execute(
                 'INSERT INTO requirement_ticks (take_part_id, item, words, document_id, document_version, user_id, ticked_at) '
                 'VALUES (%s, %s, %s, %s, %s, %s, %s)',
@@ -109,7 +122,7 @@ def ticks_of(take_part_id):
 def missing(items, take_part_id):
     """The words of each item not yet ticked for this taking-part."""
     have = {t['item'] for t in ticks_of(take_part_id)} if items else set()
-    return [i['words'] for i in items if i['key'] not in have]
+    return list(dict.fromkeys(i['words'] for i in items if i['key'] not in have))
 
 
 def shown(take_part_id):
@@ -130,7 +143,11 @@ def export(user_id):
 
 def forget(user_id):
     """An account deleted: its ticks go (an exchange's record then lacks them)."""
+    from app.utils import checklists
     uid = uuid.UUID(str(user_id))
-    for r in session.execute('SELECT take_part_id FROM take_parts_by_user WHERE user_id = %s', [uid]):
+    for r in session.execute('SELECT take_part_id, listed_for, listed_at FROM take_parts_by_user WHERE user_id = %s',
+                             [uid]):
         session.execute('DELETE FROM requirement_ticks WHERE take_part_id = %s', [r.take_part_id])
+        if r.listed_for and r.listed_at:
+            checklists.unlist(r.listed_for, r.listed_at, r.take_part_id)
     session.execute('DELETE FROM take_parts_by_user WHERE user_id = %s', [uid])

@@ -1,10 +1,6 @@
 # Documents (docs/plans/2026-12-02-volunteering-design.md, section 4): an alliance's or project's own pages,
 # written by its managers, versioned, read by whoever may see the group, parsed into blocks by the server; openings
 # of the group attach them. The people are conftest's: Ada and Ben share Ada's sphere; Cy is outside it.
-import uuid
-
-import pytest
-
 from test_api_sharing import post_opening
 
 BODY = ('# Before you start\n'
@@ -18,20 +14,6 @@ BODY = ('# Before you start\n'
         '2) Sign out\n'
         '\n'
         '[Map](https://example.org/map) and [no](javascript:alert(1))')
-
-
-@pytest.fixture
-def project(db, people):
-    ada, sphere = people['ada'], people['sphere']
-    name = f'Docs test project {uuid.uuid4().hex[:8]}'
-    status, made = ada.post('/api/projects', {'name': name, 'description': 'x', 'sphere_id': str(sphere)})
-    assert status == 201, made
-    pid = uuid.UUID(made['project_id'])
-    yield {**people, 'project': pid, 'project_name': name}
-    for row in db.execute('SELECT document_id FROM group_documents WHERE group_id = %s', [pid]):
-        db.execute('DELETE FROM document_versions WHERE document_id = %s', [row.document_id])
-    db.execute('DELETE FROM group_documents WHERE group_id = %s', [pid])
-    db.execute('DELETE FROM projects WHERE project_id = %s', [pid])
 
 
 def write(person, group, title='Site safety', body=BODY):
