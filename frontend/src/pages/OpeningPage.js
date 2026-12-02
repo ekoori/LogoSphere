@@ -30,6 +30,7 @@ import { RequirementsField, RequirementsList, TickList, TicksShown } from '../co
 import { allToTick, linkedDocuments, parseLines, requirementsProblem, sameItems, ticksToSend } from '../utils/requirements';
 import { AttachedDocuments, DocumentPicker } from '../components/GroupDocuments';
 import { ChecklistPicker, ChecklistShown } from '../components/Checklists';
+import { EventPicker, LinkedEvent } from '../components/LinkedEvent';
 import '../styles/Exchange.css';
 import '../styles/Openings.css';
 import '../styles/EntityPage.css';
@@ -63,6 +64,7 @@ function OpeningPage() {
     const [editReqs, setEditReqs] = useState('');
     const [editDocs, setEditDocs] = useState([]);
     const [editChecklist, setEditChecklist] = useState(null);
+    const [editEvent, setEditEvent] = useState(null);
     const [ticked, setTicked] = useState([]);           // before accepting, or ticking what was added since
     const [savingEdit, setSavingEdit] = useState(false);
     const [editNote, setEditNote] = useState(null);
@@ -170,6 +172,7 @@ function OpeningPage() {
         // Those still there: a removed one drops out once the documents are changed.
         setEditDocs(service.documents.map((d) => d.id));
         setEditChecklist(service.checklist?.id || null);
+        setEditEvent(service.eventId || null);
         setEditNote(null);
         setEditing(true);
     };
@@ -186,6 +189,8 @@ function OpeningPage() {
         const reqsChanged = !sameItems(reqs, service.requirements);
         const docsChanged = !sameItems(editDocs, service.documents.map((d) => d.id));
         const checklistChanged = (editChecklist || null) !== (service.checklist?.id || null);
+        const eventAfter = editKind === 'help' ? editEvent : null;
+        const eventChanged = (eventAfter || null) !== (service.eventId || null);
         setSavingEdit(true);
         // Either change may branch a new version (the old one is frozen because
         // an exchange links to it): follow to whichever is current now.
@@ -194,13 +199,14 @@ function OpeningPage() {
             const time = editKind === 'help' ? editTime.trim() : '';
             const kindChanged = (editKind || null) !== (service.kind || null)
                 || (time || null) !== (service.timeCommitment || null);
-            if (title !== service.title || editDesc !== service.description || kindChanged || reqsChanged || docsChanged || checklistChanged) {
+            if (title !== service.title || editDesc !== service.description || kindChanged || reqsChanged || docsChanged || checklistChanged || eventChanged) {
                 const res = await api.patch(`/api/openings/${openingId}`, {
                     title, description: editDesc,
                     ...(kindChanged ? { kind: editKind || null, time_commitment: time || null } : {}),
                     ...(reqsChanged ? { requirements: reqs } : {}),
                     ...(docsChanged ? { document_ids: editDocs } : {}),
                     ...(checklistChanged ? { checklist_id: editChecklist } : {}),
+                    ...(eventChanged && editKind === 'help' ? { event_id: eventAfter } : {}),
                 });
                 if (res.data?.versioned && res.data.service?.service_id) currentId = res.data.service.service_id;
             }
@@ -395,6 +401,9 @@ function OpeningPage() {
                                 <PlaceFields editor={place} label="Where" />
                                 <KindPicker type={service.type} value={editKind} onChange={setEditKind} name="edit-kind" />
                                 {editKind === 'help' && <TimeCommitment id="edit-time" value={editTime} onChange={setEditTime} />}
+                                {editKind === 'help' && (
+                                    <EventPicker id="edit-event" value={editEvent} onChange={setEditEvent} current={service.event} />
+                                )}
                                 <RequirementsField id="edit-reqs" value={editReqs} onChange={setEditReqs} />
                                 <DocumentPicker choices={service.attachableDocuments} value={editDocs} onChange={setEditDocs} />
                                 <ChecklistPicker id="edit-checklist" choices={service.attachableChecklists}
@@ -415,6 +424,7 @@ function OpeningPage() {
                         ) : (
                             <>
                                 <TimeLine text={service.timeCommitment} />
+                                <LinkedEvent event={service.event} />
                                 <p className="xc-about-text">{service.description}</p>
                                 {!canAccept && <RequirementsList items={service.requirements} />}
                                 {!canAccept && <ChecklistShown checklist={service.checklist} />}

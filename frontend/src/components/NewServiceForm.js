@@ -14,6 +14,7 @@ import { KindPicker, TimeCommitment } from './KindFields';
 import { RequirementsField } from './Requirements';
 import { DocumentPicker } from './GroupDocuments';
 import { ChecklistPicker } from './Checklists';
+import { EventPicker } from './LinkedEvent';
 import { parseLines, requirementsProblem } from '../utils/requirements';
 import '../styles/Sharing.css';
 
@@ -49,6 +50,7 @@ function NewServiceForm({ isVisible, onSuccess, actingAs = null }) {
     const [docIds, setDocIds] = useState([]);
     const [checklistChoices, setChecklistChoices] = useState([]);
     const [checklistId, setChecklistId] = useState(null);
+    const [eventId, setEventId] = useState(null);
     const [alsoIn, setAlsoIn] = useState([]);
 
     useEffect(() => {
@@ -130,6 +132,7 @@ function NewServiceForm({ isVisible, onSuccess, actingAs = null }) {
                 requirements: requirements.length ? requirements : undefined,
                 document_ids: docIds.length ? docIds : undefined,
                 checklist_id: checklistId || undefined,
+                event_id: kind === 'help' && eventId ? eventId : undefined,
                 also_sphere_ids: !simple && formData.sphere_id && alsoIn.length ? alsoIn : undefined,
                 status: 'Posted',
                 acting_as_id: actingAs?.id || undefined,
@@ -160,6 +163,7 @@ function NewServiceForm({ isVisible, onSuccess, actingAs = null }) {
             setReqs('');
             setDocIds([]);
             setChecklistId(null);
+            setEventId(null);
             setAlsoIn([]);
             setPosted((n) => n + 1);
             setSuccess(true);
@@ -216,6 +220,7 @@ function NewServiceForm({ isVisible, onSuccess, actingAs = null }) {
                 </div>
 
                 {kind === 'help' && <TimeCommitment id="nsf-time" value={timeCommitment} onChange={setTimeCommitment} />}
+                {kind === 'help' && !simple && isVisible && <EventPicker id="nsf-event" value={eventId} onChange={setEventId} />}
 
                 <div>
                     <label htmlFor="nsf-title">Title *</label>

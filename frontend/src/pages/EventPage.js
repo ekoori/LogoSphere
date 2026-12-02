@@ -11,18 +11,90 @@ import TwoPress from '../components/TwoPress';
 import { DemoTag } from '../components/DemoTags';
 import { ReportButton } from '../components/Safety';
 import { ExactSpot } from '../components/WhereLine';
-import { ANSWERS, comingText, hasEnded, repeatText, whenText } from '../utils/events';
+import { ANSWERS, comingText, hasEnded, repeatText, spotsText, whenText } from '../utils/events';
 import { groupHref } from '../utils/returnTo';
 import { messagesHref } from '../utils/thread';
 import '../styles/EntityPage.css';
 import '../styles/Events.css';
+import '../styles/Volunteering.css';
 
 const ANSWER_WORD = Object.fromEntries(ANSWERS);
+const ROSTER_GROUPS = [['going', 'Going'], ['maybe', 'Maybe'], ['no', 'Can’t']];
 
-function EventDate({ event, time, send, busy, first }) {
+/** A date's roster: spots and everyone's answer, for its organisers and those going or maybe. */
+function Roster({ event, day, onChanged }) {
+    const [open, setOpen] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [problem, setProblem] = useState('');
+    const client = useQueryClient();
+    const key = ['roster', event.id, day];
+    const { data, error } = useQuery({
+        queryKey: key,
+        queryFn: () => api.get(`/api/events/${event.id}/roster`, { params: { day } }).then((r) => r.data),
+        enabled: open,
+        retry: (count, err) => err?.response?.status >= 500 && count < 2,
+    });
+    if (!open) {
+        return <button type="button" className="evt-link" onClick={() => setOpen(true)}>See the roster</button>;
+    }
+    const takeOff = async (person) => {
+        setBusy(true);
+        setProblem('');
+        try {
+            const res = await api.post(`/api/events/${event.id}/remove`, { day, user: person.id });
+            client.setQueryData(key, res.data);
+            onChanged();
+        } catch (err) {
+            setProblem(err.response?.data?.message || "That didn't work. Please try again.");
+        }
+        setBusy(false);
+    };
+    if (!data) {
+        return error
+            ? <p className="evt-problem" role="alert">{error.response?.data?.message || "The roster didn't load."}</p>
+            : <p className="evt-soft" role="status">Loading the roster…</p>;
+    }
+    return (
+        <div className="vol-roster">
+            <p className="vol-reqs-lead">
+                Roster{data.spots ? ` · ${data.spots_left} of ${data.spots} spots left` : ''}
+            </p>
+            {data.people.length === 0 && <p className="evt-soft">Nobody has answered for this date yet.</p>}
+            {ROSTER_GROUPS.map(([answer, label]) => {
+                const people = data.people.filter((p) => p.answer === answer);
+                if (!people.length) return null;
+                return (
+                    <div key={answer}>
+                        <p className="vol-roster-group">{label} ({people.length})</p>
+                        <ul>
+                            {people.map((person) => (
+                                <li key={person.id}>
+                                    <Link to={`/user?id=${person.id}`}>{person.name}</Link>
+                                    {data.can_manage && (
+                                        <TwoPress className="evt-link" label="Take off" disabled={busy}
+                                                  confirmLabel={`Take ${person.name} off this date? They are told.`}
+                                                  onConfirm={() => takeOff(person)} />
+                                    )}
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                );
+            })}
+            {problem && <p className="evt-problem" role="alert">{problem}</p>}
+        </div>
+    );
+}
+
+Roster.propTypes = { event: PropTypes.object.isRequired, day: PropTypes.string.isRequired, onChanged: PropTypes.func.isRequired };
+
+function EventDate({ event, time, send, busy, first, onChanged }) {
     const { text, zoneNote } = whenText(time, event.tz);
     const on = !event.cancelled && !time.skipped && !hasEnded(time);
     const coming = comingText(time);
+    const spots = spotsText(event.spots, time);
+    const full = event.spots && time.spots_left === 0;
+    const inIt = ['going', 'maybe'].includes(time.my_answer);
 
     return (
         <li className={`evt-date${time.skipped ? ' is-skipped' : ''}${first ? ' is-first' : ''}`}>
@@ -30,6 +102,7 @@ function EventDate({ event, time, send, busy, first }) {
                 <strong>{text}</strong>
                 {zoneNote && <span className="evt-soft"> ({zoneNote})</span>}
                 {time.skipped && <span className="evt-flag">Not on</span>}
+                {spots && !time.skipped && <span className={full ? 'evt-flag' : 'evt-soft'}> {spots}</span>}
             </p>
             {on && (
                 <div className="evt-answers" role="group" aria-label={`Are you coming, ${text}?`}>
@@ -37,7 +110,9 @@ function EventDate({ event, time, send, busy, first }) {
                         const mine = time.my_answer === key;
                         return (
                             <button key={key} type="button" className={`evt-answer${mine ? ' is-on' : ''}`} aria-pressed={mine}
-                                    disabled={busy} onClick={() => send('reply', { day: time.day, answer: mine ? null : key })}>
+                                    disabled={busy || (key === 'going' && full && !mine)}
+                                    title={key === 'going' && full && !mine ? 'This date is full; you can say maybe.' : undefined}
+                                    onClick={() => send('reply', { day: time.day, answer: mine ? null : key })}>
                                 {label}
                             </button>
                         );
@@ -60,6 +135,9 @@ function EventDate({ event, time, send, busy, first }) {
                     </ul>
                 </details>
             )}
+            {!time.skipped && (event.can_manage || inIt) && (
+                <Roster event={event} day={time.day} onChanged={onChanged} />
+            )}
             {event.can_manage && !event.cancelled && event.repeats !== 'never' && !hasEnded(time) && (
                 time.skipped ? (
                     <button type="button" className="evt-link" disabled={busy}
@@ -81,6 +159,7 @@ EventDate.propTypes = {
     send: PropTypes.func.isRequired,
     busy: PropTypes.bool,
     first: PropTypes.bool,
+    onChanged: PropTypes.func.isRequired,
 };
 
 export default function EventPage() {
@@ -163,9 +242,18 @@ export default function EventPage() {
             {problem && <p className="evt-problem" role="alert">{problem}</p>}
             <ul className="evt-dates">
                 {event.times.map((time, i) => (
-                    <EventDate key={time.day} event={event} time={time} send={send} busy={busy} first={i === 0} />
+                    <EventDate key={time.day} event={event} time={time} send={send} busy={busy} first={i === 0}
+                               onChanged={() => client.invalidateQueries({ queryKey: ['event', id] })} />
                 ))}
             </ul>
+            {event.openings?.length > 0 && (
+                <div className="vol-reqs">
+                    <p className="vol-reqs-lead">Openings for this event</p>
+                    <ul>
+                        {event.openings.map((o) => <li key={o.id}><Link to={`/opening?id=${o.id}`}>{o.title}</Link></li>)}
+                    </ul>
+                </div>
+            )}
             {!event.cancelled && !event.over && (
                 <p className="evt-soft">
                     {event.host ? 'Whoever can see this event sees who’s coming.' : 'Every signed-in member can see this event, and who’s coming.'}

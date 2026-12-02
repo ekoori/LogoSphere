@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { comingText, hasEnded, lengthText, ordinal, repeatText, tileOf, whenText } from './events';
+import { comingText, hasEnded, lengthText, ordinal, repeatText, spotsText, tileOf, whenText } from './events';
 
 const opts = { locale: 'en-GB', viewerZone: 'Europe/Paris', now: new Date('2027-01-01T00:00:00Z') };
 
@@ -56,5 +56,13 @@ describe('small words', () => {
     it('says who is coming', () => {
         expect(comingText({ going: 2, maybe: 1 })).toBe('2 going · 1 maybe');
         expect(comingText({ going: 0, maybe: 0 })).toBe('');
+    });
+});
+
+describe('spots', () => {
+    it('says what is left, full, or nothing with no limit', () => {
+        expect(spotsText(5, { spots_left: 2 })).toBe('2 of 5 spots left');
+        expect(spotsText(5, { spots_left: 0 })).toBe('Full');
+        expect(spotsText(null, { spots_left: null })).toBe('');
     });
 });

@@ -48,6 +48,8 @@ export function mapService(s) {
         documents: s.documents || [],                   // single read only: attached, still there
         attachableDocuments: s.attachable_documents || [],  // single read, for who may change it
         checklist: s.checklist || null,                 // single read only: the group checklist it carries
+        eventId: s.event_id || null,                    // a Help opening's linked event
+        event: s.event || null,                         // single read only: that event, its next date and spots
         attachableChecklists: s.attachable_checklists || [],    // single read, for who may change it
         provider: s.provider || 'A member',
         providerId: s.provider_id || null,

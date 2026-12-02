@@ -114,6 +114,12 @@ export function whenText(time, tz, { locale = undefined, viewerZone = deviceZone
 
 export const hasEnded = (time, now = Date.now()) => (parseServerDate(time?.ends_at)?.getTime() ?? Infinity) <= now;
 
+/** "2 of 5 spots left", "Full", or nothing for a date with no limit. */
+export function spotsText(spots, time) {
+    if (!spots || time?.spots_left == null) return '';
+    return time.spots_left === 0 ? 'Full' : `${time.spots_left} of ${spots} spots left`;
+}
+
 export function comingText(time) {
     const bits = [];
     if (time?.going) bits.push(`${time.going} going`);

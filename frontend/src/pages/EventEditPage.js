@@ -62,6 +62,7 @@ function EventForm({ event, group }) {
     const [length, setLength] = useState(event?.length_min || 120);
     const [repeats, setRepeats] = useState(event?.repeats || 'never');
     const [until, setUntil] = useState(event?.until || '');
+    const [spots, setSpots] = useState(event?.spots ? String(event.spots) : '');
     const [tz, setTz] = useState(event?.tz || deviceZone);
     const [zoneOpen, setZoneOpen] = useState(false);
     const [chosen, setChosen] = useState('');
@@ -95,6 +96,7 @@ function EventForm({ event, group }) {
             length_min: Number(length),
             repeats,
             until: repeats === 'never' ? null : until || null,
+            spots: spots.trim() ? Number(spots) : null,
         };
         let id = event?.id;
         try {
@@ -188,6 +190,12 @@ function EventForm({ event, group }) {
                     </label>
                 )}
             </div>
+            <label className="evt-field">
+                How many people does each date need? (optional)
+                <input type="number" inputMode="numeric" min={1} max={10000} value={spots} placeholder="No limit"
+                       onChange={(e) => setSpots(e.target.value)} />
+                <span className="evt-soft">Once a date has that many going, others can still say maybe.</span>
+            </label>
             {zoneOpen ? (
                 <label className="evt-field">
                     Time zone
