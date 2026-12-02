@@ -8,6 +8,8 @@ export function openingsQuery({ filter = 'all', sphereFilter = 'all', near = 0, 
     if (filter === 'offers') out.type = 'offer';
     if (filter === 'needs') out.type = 'need';
     if (filter === 'loans') out.loans = 1;
+    if (filter === 'help') out.kind = 'help';
+    if (filter === 'things') out.kind = 'things';
     if (sphereFilter === 'real' || sphereFilter === 'demo') out.demo = sphereFilter;
     else if (sphereFilter && sphereFilter !== 'all') out.sphere = sphereFilter;
     if (near > 0) out.km = near;

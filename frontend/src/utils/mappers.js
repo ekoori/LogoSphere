@@ -40,6 +40,9 @@ export function mapService(s) {
         sharedWith: s.shared_with || [],
         // A loan: an offer to lend, or a need to borrow.
         borrow: !!s.borrow,
+        // What it is about: help, give or lend (null on older openings); help may say its time.
+        kind: s.kind || (s.borrow ? 'lend' : null),
+        timeCommitment: s.time_commitment || null,
         provider: s.provider || 'A member',
         providerId: s.provider_id || null,
         // When posted on behalf of an entity, the human who acted.

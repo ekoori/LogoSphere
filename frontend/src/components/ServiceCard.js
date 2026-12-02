@@ -15,7 +15,9 @@ import { WhereLine } from './WhereLine';
 import { buildOpeningProgress } from '../utils/openingProgress';
 import { useManagedEntities } from '../utils/useManagedEntities';
 import { useSimple } from '../utils/useSimple';
-import { inSphere, loanLabel } from '../utils/sharing';
+import { inSphere } from '../utils/sharing';
+import { kindBadge } from '../utils/kinds';
+import { TimeLine } from './KindFields';
 import { messagesHref } from '../utils/thread';
 import '../styles/Openings.css';
 import '../styles/Sharing.css';
@@ -35,7 +37,7 @@ function ServiceCard({
     postedAt, acceptedAt, inProgressAt, completedAt, activity,
     pendingAcceptances = [], myAcceptance = null,
     isProvider = false, canManage = false, actionError = null, isDemo = false, providerIsAgent = false,
-    location = null, distance = null, borrow = false, sharedWith = [], contactId = null,
+    location = null, distance = null, kind = null, timeCommitment = null, sharedWith = [], contactId = null,
     currentUserId, onAccept, onConfirm, onReject,
 }) {
     const navigate = useNavigate();
@@ -180,7 +182,7 @@ function ServiceCard({
                         >
                             {title}
                         </Link>
-                        {borrow && <span className="loan-badge">{loanLabel(type)}</span>}
+                        {kindBadge(kind, type) && <span className="loan-badge">{kindBadge(kind, type)}</span>}
                         {cadence === 'perpetual' && (
                             <span className="cadence-badge cadence-badge--perpetual" title="Ongoing — can be accepted repeatedly">
                                 ↻ Ongoing
@@ -220,6 +222,7 @@ function ServiceCard({
                             </span>
                         )}
                     </div>
+                    <TimeLine text={timeCommitment} />
                     <WhereLine location={location} distance={distance} />
                 </div>
                 <div className="right">
@@ -390,7 +393,8 @@ ServiceCard.propTypes = {
     myAcceptance: PropTypes.object,
     isProvider: PropTypes.bool,
     isDemo: PropTypes.bool,
-    borrow: PropTypes.bool,
+    kind: PropTypes.string,
+    timeCommitment: PropTypes.string,
     contactId: PropTypes.string,
     sharedWith: PropTypes.array,
     providerIsAgent: PropTypes.bool,

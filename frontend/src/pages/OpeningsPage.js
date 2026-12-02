@@ -97,6 +97,8 @@ function OpeningsPage() {
                     <button className={filter === 'all' ? 'active' : ''} onClick={() => setFilter('all')}>Show All</button>
                     <button className={filter === 'offers' ? 'active' : ''} onClick={() => setFilter('offers')}>Offers</button>
                     <button className={filter === 'needs' ? 'active' : ''} onClick={() => setFilter('needs')}>Needs</button>
+                    <button className={filter === 'help' ? 'active' : ''} onClick={() => setFilter('help')}>Time and help</button>
+                    <button className={filter === 'things' ? 'active' : ''} onClick={() => setFilter('things')}>Things</button>
                     <button className={filter === 'loans' ? 'active' : ''} onClick={() => setFilter('loans')}>To lend or borrow</button>
                 </div>
                 <div className="opening-sphere-filter">

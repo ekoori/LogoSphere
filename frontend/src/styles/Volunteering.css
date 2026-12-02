@@ -1,0 +1,37 @@
+/* Volunteering: what an opening is about, its time, requirements, documents, rosters. Prefix vol-: all CSS here is global. */
+.vol-kinds { min-width: 0; margin: 0; padding: 0; border: 0; text-align: left; }
+.vol-kinds legend { padding: 0; margin-bottom: 0.35rem; color: var(--ink-soft); font-size: var(--fs-sm); font-weight: 600; }
+.vol-kind-row { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+label.vol-kind {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45em;
+    min-height: 40px;
+    padding: 0.3em 0.9em;
+    border: 1px solid var(--sage);
+    border-radius: var(--r-pill);
+    color: var(--ink);
+    font-weight: 500;
+    cursor: pointer;
+}
+label.vol-kind--on { border-color: var(--moss); background: var(--surface-2); color: var(--moss-deep); font-weight: 600; }
+.vol-kind input[type="radio"] { flex: none; width: 16px; height: 16px; min-height: 0; margin: 0; accent-color: var(--moss); }
+
+.vol-time-field label { display: block; }
+.vol-picks { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.4rem; }
+.vol-pick {
+    width: auto;
+    min-height: 34px;
+    padding: 0.25em 0.8em;
+    background: transparent;
+    color: var(--moss-deep);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--r-pill);
+    font: inherit;
+    font-size: 0.82rem;
+    cursor: pointer;
+}
+.vol-pick[aria-pressed="true"] { border-color: var(--moss); background: var(--surface-2); font-weight: 600; }
+
+.vol-time { margin: 0.15rem 0 0.35rem; color: var(--ink-soft); font-size: 0.88rem; overflow-wrap: anywhere; }
+.ep-banner-content .vol-time { color: #fdfaf2; }

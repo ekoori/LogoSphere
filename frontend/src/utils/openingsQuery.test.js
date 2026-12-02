@@ -7,6 +7,8 @@ describe('the openings page asks for one page at a time', () => {
         expect(openingsQuery({ filter: 'needs', sphereFilter: 'demo', near: 5, q: '  drill ' }))
             .toEqual({ limit: OPENINGS_PAGE, type: 'need', demo: 'demo', km: 5, q: 'drill' });
         expect(openingsQuery({ filter: 'loans', sphereFilter: 's1' })).toEqual({ limit: OPENINGS_PAGE, loans: 1, sphere: 's1' });
+        expect(openingsQuery({ filter: 'help' })).toEqual({ limit: OPENINGS_PAGE, kind: 'help' });
+        expect(openingsQuery({ filter: 'things' })).toEqual({ limit: OPENINGS_PAGE, kind: 'things' });
     });
 
     it('lists each opening once, in the order the pages came', () => {

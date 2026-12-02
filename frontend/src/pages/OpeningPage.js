@@ -23,7 +23,9 @@ import MessageRespondents from '../components/MessageRespondents';
 import { ReportButton } from '../components/Safety';
 import { messagesHref } from '../utils/thread';
 import { ShareOpening } from '../components/Sharing';
-import { inSphere, loanLabel, loanQuestion } from '../utils/sharing';
+import { inSphere } from '../utils/sharing';
+import { kindBadge } from '../utils/kinds';
+import { KindPicker, TimeCommitment, TimeLine } from '../components/KindFields';
 import '../styles/Exchange.css';
 import '../styles/Openings.css';
 import '../styles/EntityPage.css';
@@ -52,7 +54,8 @@ function OpeningPage() {
     const [editing, setEditing] = useState(false);
     const [editTitle, setEditTitle] = useState('');
     const [editDesc, setEditDesc] = useState('');
-    const [editBorrow, setEditBorrow] = useState(false);
+    const [editKind, setEditKind] = useState('');
+    const [editTime, setEditTime] = useState('');
     const [savingEdit, setSavingEdit] = useState(false);
     const [editNote, setEditNote] = useState(null);
     // Two-step cancel: first click asks, second confirms (no modal dialogs).
@@ -131,7 +134,8 @@ function OpeningPage() {
     const startEditing = () => {
         setEditTitle(service.title || '');
         setEditDesc(service.description || '');
-        setEditBorrow(service.borrow);
+        setEditKind(service.kind || '');
+        setEditTime(service.timeCommitment || '');
         setEditNote(null);
         setEditing(true);
     };
@@ -147,8 +151,14 @@ function OpeningPage() {
         // an exchange links to it): follow to whichever is current now.
         let currentId = openingId;
         try {
-            if (title !== service.title || editDesc !== service.description || editBorrow !== service.borrow) {
-                const res = await api.patch(`/api/openings/${openingId}`, { title, description: editDesc, borrow: editBorrow });
+            const time = editKind === 'help' ? editTime.trim() : '';
+            const kindChanged = (editKind || null) !== (service.kind || null)
+                || (time || null) !== (service.timeCommitment || null);
+            if (title !== service.title || editDesc !== service.description || kindChanged) {
+                const res = await api.patch(`/api/openings/${openingId}`, {
+                    title, description: editDesc,
+                    ...(kindChanged ? { kind: editKind || null, time_commitment: time || null } : {}),
+                });
                 if (res.data?.versioned && res.data.service?.service_id) currentId = res.data.service.service_id;
             }
             const placed = await place.save(currentId);
@@ -257,7 +267,7 @@ function OpeningPage() {
 
                 <div className="xc-page-header">
                     <span className={`pill ${pillClass} type-pill`}>{typeLabel}</span>
-                    {service.borrow && <span className="loan-badge">{loanLabel(service.type)}</span>}
+                    {kindBadge(service.kind, service.type) && <span className="loan-badge">{kindBadge(service.kind, service.type)}</span>}
                     {isPerpetual && (
                         <span className="cadence-badge cadence-badge--perpetual" title="Ongoing — can be accepted repeatedly">
                             ↻ Ongoing
@@ -337,10 +347,8 @@ function OpeningPage() {
                                     onChange={(e) => setEditDesc(e.target.value)}
                                 />
                                 <PlaceFields editor={place} label="Where" />
-                                <label className="loan-check">
-                                    <input type="checkbox" checked={editBorrow} onChange={(e) => setEditBorrow(e.target.checked)} />
-                                    {loanQuestion(service.type)}
-                                </label>
+                                <KindPicker type={service.type} value={editKind} onChange={setEditKind} name="edit-kind" />
+                                {editKind === 'help' && <TimeCommitment id="edit-time" value={editTime} onChange={setEditTime} />}
                                 <p className="xc-edit-hint">
                                     If an exchange has already started from this opening, saving keeps the
                                     current version and creates a new one, so those exchanges stay unchanged.
@@ -356,6 +364,7 @@ function OpeningPage() {
                             </form>
                         ) : (
                             <>
+                                <TimeLine text={service.timeCommitment} />
                                 <p className="xc-about-text">{service.description}</p>
                                 <ExactSpot key={openingId} point={service.point} />
                             </>

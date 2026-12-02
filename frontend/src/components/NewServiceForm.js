@@ -9,7 +9,8 @@ import { Picture } from './AiTag';
 import PlacePicker from './PlacePicker';
 import { placeProblem, toPayload } from '../utils/places';
 import { SharePicker } from './Sharing';
-import { loanQuestion, shareChoices } from '../utils/sharing';
+import { shareChoices } from '../utils/sharing';
+import { KindPicker, TimeCommitment } from './KindFields';
 import '../styles/Sharing.css';
 
 // `actingAs` (optional): { id, name, sphereId, sphereName, projectName } — when
@@ -37,7 +38,8 @@ function NewServiceForm({ isVisible, onSuccess, actingAs = null }) {
     const [success, setSuccess] = useState(false);
     const [place, setPlace] = useState(null);
     const [posted, setPosted] = useState(0);            // a fresh picker for each opening
-    const [borrow, setBorrow] = useState(false);
+    const [kind, setKind] = useState('');
+    const [timeCommitment, setTimeCommitment] = useState('');
     const [alsoIn, setAlsoIn] = useState([]);
 
     useEffect(() => {
@@ -64,6 +66,7 @@ function NewServiceForm({ isVisible, onSuccess, actingAs = null }) {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (!kind) { setError('Say what it is: time and help, or a thing.'); return; }
         if (!formData.title.trim()) { setError('Title is required.'); return; }
         const wrongPlace = placeProblem(place);
         if (wrongPlace) { setError(wrongPlace); return; }
@@ -78,7 +81,8 @@ function NewServiceForm({ isVisible, onSuccess, actingAs = null }) {
                 sphere_name: formData.sphere_name || null,
                 project_name: formData.project_name || null,
                 cadence: formData.cadence,
-                borrow,
+                kind,
+                time_commitment: kind === 'help' && timeCommitment.trim() ? timeCommitment.trim() : undefined,
                 also_sphere_ids: !simple && formData.sphere_id && alsoIn.length ? alsoIn : undefined,
                 status: 'Posted',
                 acting_as_id: actingAs?.id || undefined,
@@ -104,7 +108,8 @@ function NewServiceForm({ isVisible, onSuccess, actingAs = null }) {
             }
             if (lost.length) setError(`Posted, but ${lost.join(' and ')} didn't save. You can add that from its page.`);
             setPlace(null);
-            setBorrow(false);
+            setKind('');
+            setTimeCommitment('');
             setAlsoIn([]);
             setPosted((n) => n + 1);
             setSuccess(true);
@@ -147,6 +152,8 @@ function NewServiceForm({ isVisible, onSuccess, actingAs = null }) {
                     </label>
                 </div>
 
+                <KindPicker type={formData.type} value={kind} onChange={setKind} name="nsf-kind" />
+
                 <div style={{ display: 'flex', gap: '0.5em' }}>
                     <label style={{ display: 'flex', alignItems: 'center', gap: '0.4em', cursor: 'pointer' }}>
                         <input type="radio" name="cadence" value="single" checked={formData.cadence === 'single'} onChange={handleChange} />
@@ -158,10 +165,7 @@ function NewServiceForm({ isVisible, onSuccess, actingAs = null }) {
                     </label>
                 </div>
 
-                <label className="loan-check">
-                    <input type="checkbox" checked={borrow} onChange={(e) => setBorrow(e.target.checked)} />
-                    {loanQuestion(formData.type)}
-                </label>
+                {kind === 'help' && <TimeCommitment id="nsf-time" value={timeCommitment} onChange={setTimeCommitment} />}
 
                 <div>
                     <label htmlFor="nsf-title">Title *</label>
