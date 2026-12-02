@@ -368,6 +368,9 @@ def people(app, db, keep_rows, test_admin, monkeypatch):
                 db.execute(f'DELETE FROM {table} WHERE service_id = %s', [r.service_id])
     for r in db.execute('SELECT event_id, creator_id FROM events'):
         if r.creator_id in ids:
+            for day in {x.on_day for x in db.execute('SELECT on_day FROM event_replies WHERE event_id = %s', [r.event_id])}:
+                db.execute('DELETE FROM event_going_by_day WHERE on_day = %s AND event_id = %s', [day, r.event_id])
+                db.execute('DELETE FROM reminders_sent WHERE event_id = %s AND on_day = %s', [r.event_id, day])
             for table in ('events', 'event_replies', 'event_openings', 'event_checkins'):
                 db.execute(f'DELETE FROM {table} WHERE event_id = %s', [r.event_id])
     for r in db.execute('SELECT invite_hash, made_by FROM invites'):

@@ -3412,7 +3412,7 @@ paths:
               type: object
               required: [topics]
               properties:
-                topics: { type: array, items: { type: string, enum: [exchanges, messages, groups, thanks, personas] } }
+                topics: { type: array, items: { type: string, enum: [exchanges, messages, groups, thanks, reminders, personas] } }
       responses:
         '200':
           description: As saved, plus `confirmation_sent`.

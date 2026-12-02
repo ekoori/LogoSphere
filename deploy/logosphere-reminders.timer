@@ -1,0 +1,12 @@
+# Every five minutes: about a day and about two hours before a date, those going hear of it.
+[Unit]
+Description=LogoSphere event reminders, every five minutes
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=5min
+AccuracySec=30s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

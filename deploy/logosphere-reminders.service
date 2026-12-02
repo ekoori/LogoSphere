@@ -1,0 +1,13 @@
+# Reminders to those going to an event (backend/app/jobs/reminders.py), run by logosphere-reminders.timer.
+[Unit]
+Description=LogoSphere event reminders (one run)
+After=network.target docker.service
+
+[Service]
+Type=oneshot
+User=igor
+Group=igor
+WorkingDirectory=/srv/logosphere/backend
+EnvironmentFile=/srv/logosphere/backend/prod.env
+ExecStart=/srv/logosphere/backend/.venv/bin/python -m app.jobs.reminders
+TimeoutStartSec=240

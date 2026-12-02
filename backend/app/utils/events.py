@@ -29,6 +29,13 @@ DDL = (
     'CREATE TABLE IF NOT EXISTS event_checkins ('
     'event_id uuid, on_day text, user_id uuid, self_at timestamp, organiser_at timestamp, organiser_id uuid, '
     'PRIMARY KEY ((event_id), on_day, user_id))',
+    # Who is going, by date: what the reminders job reads instead of every event (section 8).
+    'CREATE TABLE IF NOT EXISTS event_going_by_day ('
+    'on_day text, event_id uuid, user_id uuid, PRIMARY KEY ((on_day), event_id, user_id))',
+    # Each reminder once: written IF NOT EXISTS before it goes.
+    'CREATE TABLE IF NOT EXISTS reminders_sent ('
+    'event_id uuid, on_day text, user_id uuid, kind text, sent_at timestamp, '
+    'PRIMARY KEY ((event_id, on_day), user_id, kind))',
 )
 COLS = ('event_id, title, description, host_id, host_kind, sphere_id, creator_id, starts_local, tz, length_min, '
         'repeats, until_day, skipped, place, image_object, has_image, cancelled_at, made_at, spots')
@@ -156,6 +163,9 @@ def of_group(group_id):
 
 
 def delete(event):
+    for day in replies(event.event_id):
+        session.execute('DELETE FROM event_going_by_day WHERE on_day = %s AND event_id = %s', [day, event.event_id])
+        session.execute('DELETE FROM reminders_sent WHERE event_id = %s AND on_day = %s', [event.event_id, day])
     for table in ('event_replies', 'event_openings', 'event_checkins', 'events'):
         session.execute(f'DELETE FROM {table} WHERE event_id = %s', [event.event_id])
 
@@ -189,6 +199,45 @@ def reply(event, day, user_id, answer):
     else:
         session.execute('INSERT INTO event_replies (event_id, on_day, user_id, answer, answered_at) '
                         'VALUES (%s, %s, %s, %s, %s)', key + [answer, datetime.utcnow()])
+    _index_going(event.event_id, day, user_id, answer == GOING)
+
+
+def _index_going(event_id, day, user_id, going):
+    key = [day, as_uuid(event_id), as_uuid(user_id)]
+    if going:
+        session.execute('INSERT INTO event_going_by_day (on_day, event_id, user_id) VALUES (%s, %s, %s)', key)
+    else:
+        session.execute('DELETE FROM event_going_by_day WHERE on_day = %s AND event_id = %s AND user_id = %s', key)
+
+
+def going_on(day):
+    """[(event_id, user_id)] going on that local date, any event."""
+    return [(r.event_id, r.user_id) for r in session.execute(
+        'SELECT event_id, user_id FROM event_going_by_day WHERE on_day = %s', [day])]
+
+
+def answered_at(event_id, day, user_id):
+    """(answer, answered_at) of one person on one date, or (None, None)."""
+    row = session.execute('SELECT answer, answered_at FROM event_replies WHERE event_id = %s AND on_day = %s '
+                          'AND user_id = %s', [as_uuid(event_id), day, as_uuid(user_id)]).one()
+    return (row.answer, row.answered_at) if row else (None, None)
+
+
+def claim_reminder(event_id, day, user_id, kind):
+    """True the once a reminder may go; written before it is sent, so a crash loses one rather than doubling it."""
+    return bool(session.execute(
+        'INSERT INTO reminders_sent (event_id, on_day, user_id, kind, sent_at) VALUES (%s, %s, %s, %s, %s) IF NOT EXISTS',
+        [as_uuid(event_id), day, as_uuid(user_id), kind, datetime.utcnow()]).was_applied)
+
+
+def index_going_backfill():
+    """Once, for replies from before the index: every going answer into event_going_by_day. Returns how many."""
+    count = 0
+    for r in session.execute('SELECT event_id, on_day, user_id, answer FROM event_replies'):
+        if r.answer == GOING:
+            _index_going(r.event_id, r.on_day, r.user_id, True)
+            count += 1
+    return count
 
 
 def answers_on(event_id, day):
@@ -315,6 +364,10 @@ def forget(user_id):
             if row.user_id == me:
                 session.execute(f'DELETE FROM {table} WHERE event_id = %s AND on_day = %s AND user_id = %s',
                                 [row.event_id, row.on_day, me])
+                if table == 'event_replies':
+                    _index_going(row.event_id, row.on_day, me, False)
+                    session.execute('DELETE FROM reminders_sent WHERE event_id = %s AND on_day = %s AND user_id = %s',
+                                    [row.event_id, row.on_day, me])
     for event in everything():
         if event.creator_id != me or event.host_id:
             continue
