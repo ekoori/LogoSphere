@@ -163,7 +163,8 @@ function OpeningPage() {
         setEditKind(service.kind || '');
         setEditTime(service.timeCommitment || '');
         setEditReqs(service.requirements.join('\n'));
-        setEditDocs(service.documentIds);
+        // Those still there: a removed one drops out once the documents are changed.
+        setEditDocs(service.documents.map((d) => d.id));
         setEditNote(null);
         setEditing(true);
     };
@@ -178,7 +179,7 @@ function OpeningPage() {
         const reqsWrong = requirementsProblem(reqs);
         if (reqsWrong) { setEditNote({ ok: false, text: reqsWrong }); return; }
         const reqsChanged = !sameItems(reqs, service.requirements);
-        const docsChanged = !sameItems(editDocs, service.documentIds);
+        const docsChanged = !sameItems(editDocs, service.documents.map((d) => d.id));
         setSavingEdit(true);
         // Either change may branch a new version (the old one is frozen because
         // an exchange links to it): follow to whichever is current now.
