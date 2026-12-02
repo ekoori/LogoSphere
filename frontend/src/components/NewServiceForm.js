@@ -13,6 +13,7 @@ import { shareChoices } from '../utils/sharing';
 import { KindPicker, TimeCommitment } from './KindFields';
 import { RequirementsField } from './Requirements';
 import { DocumentPicker } from './GroupDocuments';
+import { ChecklistPicker } from './Checklists';
 import { parseLines, requirementsProblem } from '../utils/requirements';
 import '../styles/Sharing.css';
 
@@ -46,6 +47,8 @@ function NewServiceForm({ isVisible, onSuccess, actingAs = null }) {
     const [reqs, setReqs] = useState('');
     const [docChoices, setDocChoices] = useState([]);
     const [docIds, setDocIds] = useState([]);
+    const [checklistChoices, setChecklistChoices] = useState([]);
+    const [checklistId, setChecklistId] = useState(null);
     const [alsoIn, setAlsoIn] = useState([]);
 
     useEffect(() => {
@@ -63,17 +66,26 @@ function NewServiceForm({ isVisible, onSuccess, actingAs = null }) {
     ].filter((g, i, all) => g && all.findIndex((o) => o && o.id === g.id) === i);
     const docGroupKey = docGroups.map((g) => g.id).join(',');
     useEffect(() => {
-        if (!isVisible || simple || !docGroupKey) { setDocChoices([]); setDocIds([]); return undefined; }
+        if (!isVisible || simple || !docGroupKey) {
+            setDocChoices([]); setDocIds([]); setChecklistChoices([]); setChecklistId(null);
+            return undefined;
+        }
         let live = true;
-        Promise.all(docGroups.map((g) => api.get(`/api/groups/${g.id}/documents`)
-            .then((r) => r.data.documents.map((d) => ({ ...d, group_name: g.name })))
+        const named = (kind) => Promise.all(docGroups.map((g) => api.get(`/api/groups/${g.id}/${kind}`)
+            .then((r) => r.data[kind].map((d) => ({ ...d, group_name: g.name })))
             .catch(() => [])))
-            .then((lists) => {
-                if (!live) return;
-                const all = lists.flat();
-                setDocChoices(all);
-                setDocIds((ids) => ids.filter((i) => all.some((d) => d.id === i)));
-            });
+            .then((lists) => lists.flat());
+        named('documents').then((all) => {
+            if (!live) return;
+            setDocChoices(all);
+            setDocIds((ids) => ids.filter((i) => all.some((d) => d.id === i)));
+        });
+        // And a checklist of theirs to tick too.
+        named('checklists').then((all) => {
+            if (!live) return;
+            setChecklistChoices(all);
+            setChecklistId((id) => (all.some((c) => c.id === id) ? id : null));
+        });
         return () => { live = false; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isVisible, simple, docGroupKey]);
@@ -117,6 +129,7 @@ function NewServiceForm({ isVisible, onSuccess, actingAs = null }) {
                 time_commitment: kind === 'help' && timeCommitment.trim() ? timeCommitment.trim() : undefined,
                 requirements: requirements.length ? requirements : undefined,
                 document_ids: docIds.length ? docIds : undefined,
+                checklist_id: checklistId || undefined,
                 also_sphere_ids: !simple && formData.sphere_id && alsoIn.length ? alsoIn : undefined,
                 status: 'Posted',
                 acting_as_id: actingAs?.id || undefined,
@@ -146,6 +159,7 @@ function NewServiceForm({ isVisible, onSuccess, actingAs = null }) {
             setTimeCommitment('');
             setReqs('');
             setDocIds([]);
+            setChecklistId(null);
             setAlsoIn([]);
             setPosted((n) => n + 1);
             setSuccess(true);
@@ -225,6 +239,9 @@ function NewServiceForm({ isVisible, onSuccess, actingAs = null }) {
 
                 {!simple && <RequirementsField id="nsf-reqs" value={reqs} onChange={setReqs} />}
                 {!simple && <DocumentPicker choices={docChoices} value={docIds} onChange={setDocIds} />}
+                {!simple && (
+                    <ChecklistPicker id="nsf-checklist" choices={checklistChoices} value={checklistId} onChange={setChecklistId} />
+                )}
 
                 <div>
                     <label htmlFor="nsf-sphere">Sphere</label>

@@ -1,5 +1,6 @@
 import React from 'react';
 import PropTypes from 'prop-types';
+import { Link } from 'react-router-dom';
 import { formatServerDate } from '../utils/dates';
 import '../styles/Volunteering.css';
 
@@ -19,8 +20,8 @@ export function RequirementsField({ value, onChange, id = 'vol-reqs' }) {
 
 RequirementsField.propTypes = { value: PropTypes.string, onChange: PropTypes.func.isRequired, id: PropTypes.string };
 
-/** Tick boxes, one per item; `ticked` is the list of items ticked. */
-export function TickList({ items, ticked, onChange, disabled = false, lead = 'Tick each one first' }) {
+/** Tick boxes, one per item; `ticked` is the list of items ticked; `documents`: an item's linked document by its words. */
+export function TickList({ items, ticked, onChange, disabled = false, lead = 'Tick each one first', documents = {} }) {
     const flip = (item) => onChange(ticked.includes(item) ? ticked.filter((t) => t !== item) : [...ticked, item]);
     return (
         <fieldset className="vol-ticks" disabled={disabled}>
@@ -28,7 +29,12 @@ export function TickList({ items, ticked, onChange, disabled = false, lead = 'Ti
             {items.map((item) => (
                 <label key={item} className="vol-tick">
                     <input type="checkbox" checked={ticked.includes(item)} onChange={() => flip(item)} />
-                    <span>{item}</span>
+                    <span>
+                        {item}
+                        {documents[item] && (
+                            <> · <Link to={`/document?id=${documents[item].id}`}>{documents[item].title || 'Read it'}</Link></>
+                        )}
+                    </span>
                 </label>
             ))}
             <p className="vol-hint">Your tick is your word. LogoSphere doesn't check it.</p>
@@ -42,6 +48,7 @@ TickList.propTypes = {
     onChange: PropTypes.func.isRequired,
     disabled: PropTypes.bool,
     lead: PropTypes.string,
+    documents: PropTypes.objectOf(PropTypes.shape({ id: PropTypes.string, title: PropTypes.string })),
 };
 
 /** What an opening asks, for whoever reads it. */

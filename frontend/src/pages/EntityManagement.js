@@ -16,6 +16,7 @@ import EntityValueGraph from '../components/EntityValueGraph';
 import EntityBanner from '../components/EntityBanner';
 import { MoreInAdvanced } from '../components/UiMode';
 import MembersList from '../components/MembersList';
+import { GroupTicks, ManageChecklists } from '../components/Checklists';
 import { useSimple } from '../utils/useSimple';
 import { usePlace } from '../utils/usePlace';
 import PlaceFields from '../components/PlaceFields';
@@ -36,7 +37,7 @@ export default function EntityManagement({ kind }) {
     const perms = usePermissions(kind, entity);
     const place = usePlace(KIND_PATH[kind], perms.canManage ? id : null);
 
-    const [activeTab, setActiveTab] = useState('governance');
+    const [activeTab, setActiveTab] = useState(params.get('tab') || 'governance');
     const [name, setName] = useState('');
     const [description, setDescription] = useState('');
     const [joinPolicy, setJoinPolicy] = useState('open');
@@ -123,6 +124,8 @@ export default function EntityManagement({ kind }) {
         { key: 'governance', label: simple ? 'Settings' : 'Governance' },
         { key: 'valuegraph', label: simple ? 'What we care about' : 'Meaning Graph' },
         { key: 'members', label: PEOPLE_TAB[kind] },
+        // An alliance's or project's lists to tick before taking part, and who ticked them.
+        ...(kind === 'sphere' || !perms.canManage ? [] : [{ key: 'checklists', label: 'Checklists' }, { key: 'ticks', label: 'Ticks' }]),
     ];
 
     return (
@@ -271,6 +274,22 @@ export default function EntityManagement({ kind }) {
                         onChanged={() => invalidate.entity(kind, eid)}
                     />
                 </section>
+
+                {kind !== 'sphere' && activeTab === 'checklists' && (
+                    <section className="management-section tab-content">
+                        <h3>Checklists</h3>
+                        <p className="management-section-sub">
+                            What everyone ticks before they help, put on this {kind}&rsquo;s openings.
+                        </p>
+                        <ManageChecklists groupId={eid} />
+                    </section>
+                )}
+                {kind !== 'sphere' && activeTab === 'ticks' && (
+                    <section className="management-section tab-content">
+                        <h3>Ticks</h3>
+                        <GroupTicks groupId={eid} />
+                    </section>
+                )}
             </main>
         </div>
         </>

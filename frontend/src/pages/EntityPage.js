@@ -30,6 +30,7 @@ import { ExactSpot } from '../components/WhereLine';
 import { messagesHref } from '../utils/thread';
 import Announcements from '../components/Announcements';
 import GroupDocuments from '../components/GroupDocuments';
+import GroupChecklists from '../components/Checklists';
 import EventList from '../components/EventList';
 import { InviteLink } from '../components/Invitations';
 import '../styles/EntityPage.css';
@@ -294,6 +295,9 @@ export default function EntityPage({ kind }) {
                         )}
 
                         {kind !== 'sphere' && <GroupDocuments groupId={eid} />}
+                        {kind !== 'sphere' && (
+                            <GroupChecklists groupId={eid} manageHref={`/${kind}-management?id=${eid}&tab=checklists`} />
+                        )}
 
                         <div className="ep-aside-section">
                             <h4>{simple ? 'What we care about' : 'Charter'}</h4>

@@ -27,3 +27,28 @@ export const sameItems = (a, b) => a.length === b.length && a.every((x, i) => x 
 export function ticksToSend(requirements, missing, tickedNow) {
     return requirements.filter((r) => !missing.includes(r) || tickedNow.includes(r));
 }
+
+/** Everything to tick for an opening: its own items, then its group checklist's, each once. */
+export function allToTick(requirements, checklist) {
+    const out = [...(requirements || [])];
+    (checklist?.items || []).forEach((item) => {
+        if (!out.includes(item.words)) out.push(item.words);
+    });
+    return out;
+}
+
+/** The documents a checklist's items link, by the item's words: {words: {id, title}}. */
+export function linkedDocuments(checklist) {
+    const out = {};
+    (checklist?.items || []).forEach((item) => {
+        if (item.document_id) out[item.words] = { id: item.document_id, title: item.document_title };
+    });
+    return out;
+}
+
+/** A checklist's items as the server takes them, from the editor's rows: blank rows go. */
+export function checklistItems(rows) {
+    return rows
+        .map((row) => ({ words: row.words.replace(/\s+/g, ' ').trim(), document_id: row.documentId || null }))
+        .filter((row) => row.words);
+}

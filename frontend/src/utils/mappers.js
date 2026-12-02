@@ -47,6 +47,8 @@ export function mapService(s) {
         documentIds: s.document_ids || [],
         documents: s.documents || [],                   // single read only: attached, still there
         attachableDocuments: s.attachable_documents || [],  // single read, for who may change it
+        checklist: s.checklist || null,                 // single read only: the group checklist it carries
+        attachableChecklists: s.attachable_checklists || [],    // single read, for who may change it
         provider: s.provider || 'A member',
         providerId: s.provider_id || null,
         // When posted on behalf of an entity, the human who acted.
