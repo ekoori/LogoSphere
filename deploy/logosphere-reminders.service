@@ -9,5 +9,5 @@ User=igor
 Group=igor
 WorkingDirectory=/srv/logosphere/backend
 EnvironmentFile=/srv/logosphere/backend/prod.env
-ExecStart=/srv/logosphere/backend/.venv/bin/python -m app.jobs.reminders
+ExecStart=/srv/logosphere/backend/.venv/bin/python -W ignore::DeprecationWarning -m app.jobs.reminders
 TimeoutStartSec=240
