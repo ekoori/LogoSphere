@@ -1,4 +1,6 @@
 # Generic entity routes: detail, visibility, join guards, roles, approval flow.
+import uuid
+
 import pytest
 from conftest import RIVERSIDE, REPAIR_CAFE, TOOL_LIBRARY, AI_COMMONS
 
@@ -24,10 +26,24 @@ def test_lists_embed_value_cards_and_skip_blobs(api):
     assert first.get('image') in (None, '')  # never the base64 blob in a list
 
 
-def test_alliance_detail_hidden_outside_its_sphere(api):
+def test_outside_its_sphere_an_alliance_is_what_a_link_shows(api, db, keep_rows):
+    from app.utils import demo
     assert api.get(f'/api/alliances/{REPAIR_CAFE}', who='marie')[0] == 200
-    status, body = api.get(f'/api/alliances/{REPAIR_CAFE}', who='elon')   # not in Riverside
-    assert status == 404 and body['message'] == 'Alliance not found'
+    # Riverside as a real sphere (on production it is a demo sphere, which shows everything).
+    keep_rows('spheres', sphere_id=RIVERSIDE)
+    db.execute('UPDATE spheres SET is_demo = false, is_public = false, link_policy = null WHERE sphere_id = %s',
+               [uuid.UUID(RIVERSIDE)])
+    demo.forget()
+    try:
+        status, body = api.get(f'/api/alliances/{REPAIR_CAFE}', who='elon')   # not in Riverside
+        assert status == 200 and body['outside'] is True and body['can_manage'] is False
+        assert body['members'] == [] and body['participants'] == [] and body['admin1'] is None
+        assert api.uid('marie') not in str(body)
+        db.execute("UPDATE spheres SET link_policy = 'members' WHERE sphere_id = %s", [uuid.UUID(RIVERSIDE)])
+        status, body = api.get(f'/api/alliances/{REPAIR_CAFE}', who='elon')
+        assert status == 404 and body['message'] == 'Alliance not found'
+    finally:
+        demo.forget()
 
 
 def test_platform_admin_sees_everything(api):
@@ -117,16 +133,25 @@ def test_founder_cannot_be_removed(api):
     assert status == 400 and 'founder' in body['message'].lower()
 
 
-def test_public_sphere_endpoint_only_for_public_spheres(api, keep_rows):
-    # Whatever AI Commons' flag is on this database, it's put back afterwards
-    # (the demo data on production has Riverside public, so no sphere's
-    # flag is assumed).
+def test_public_sphere_endpoint_shows_activity_only_for_public_spheres(api, keep_rows):
+    # Whatever AI Commons' flags are on this database, they're put back
+    # afterwards (on production it is a demo sphere, which shows everything).
     keep_rows('spheres', sphere_id=AI_COMMONS)
-    assert api.post(f'/api/spheres/{AI_COMMONS}/governance', who='admin', json={'is_public': False})[0] == 200
-    assert api.get(f'/api/public/spheres/{AI_COMMONS}')[0] == 404
-    assert api.post(f'/api/spheres/{AI_COMMONS}/governance', who='admin', json={'is_public': True})[0] == 200
-    status, d = api.get(f'/api/public/spheres/{AI_COMMONS}')
-    assert status == 200 and d['is_public'] is True and 'openings' in d
+    from app.db import session
+    from app.utils import demo
+    session.execute('UPDATE spheres SET is_demo = false, link_policy = null WHERE sphere_id = %s', [uuid.UUID(AI_COMMONS)])
+    demo.forget()
+    try:
+        assert api.post(f'/api/spheres/{AI_COMMONS}/governance', who='admin', json={'is_public': False})[0] == 200
+        status, d = api.get(f'/api/public/spheres/{AI_COMMONS}')          # what it is, from a link
+        assert status == 200 and d['outside'] is True and 'openings' not in d and d['members'] == []
+        session.execute("UPDATE spheres SET link_policy = 'members' WHERE sphere_id = %s", [uuid.UUID(AI_COMMONS)])
+        assert api.get(f'/api/public/spheres/{AI_COMMONS}')[0] == 404
+        assert api.post(f'/api/spheres/{AI_COMMONS}/governance', who='admin', json={'is_public': True})[0] == 200
+        status, d = api.get(f'/api/public/spheres/{AI_COMMONS}')
+        assert status == 200 and d['is_public'] is True and 'openings' in d
+    finally:
+        demo.forget()
 
 
 def test_a_signed_out_visitor_is_told_what_is_demo(api, keep_rows):

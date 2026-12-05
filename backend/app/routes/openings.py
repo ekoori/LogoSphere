@@ -9,11 +9,11 @@ from app.models.meaning_trail import MeaningTrail
 from app.models.spheres import Sphere
 from app.utils.permissions import can_manage_entity, get_entity_info, entity_sphere_ids, is_platform_admin
 from app.utils.validation import is_supported_image, entity_image_response
-from app.middleware.session_middleware import validate_session
+from app.middleware.session_middleware import optional_session, validate_session
 from app.models.notification import Notification
 from app.utils.demo import is_agent, is_demo_sphere
 from app.utils.access import Sight, as_uuid
-from app.utils import checklists, documents, events, evidence, groups, messaging, openings_feed, places, requirements, safety
+from app.utils import checklists, documents, events, evidence, groups, links, messaging, openings_feed, places, requirements, safety
 from app.utils.search_vectors import invalidate_index
 
 logger = logging.getLogger(__name__)
@@ -669,11 +669,13 @@ def get_services(user_id=None):
         return jsonify({'message': 'Internal server error'}), 500
 
 
-@validate_session
+@optional_session
 def get_service(service_id, user_id=None):
     """Single-opening fetch for the detail page. Visible to anyone who could
     see it in the list (sphere members / provider), or once it's already
-    progressed past the marketplace (its own participants still reach it)."""
+    progressed past the marketplace (its own participants still reach it).
+    Anyone else - signed out, or in another sphere - gets what a direct link
+    shows (app/utils/links.py), unless its sphere keeps links for members."""
     if request.method == 'OPTIONS':
         return app.make_default_options_response(), 200
     try:
@@ -682,12 +684,15 @@ def get_service(service_id, user_id=None):
         if not service:
             return jsonify({'message': 'Opening not found'}), 404
 
-        viewer = uuid.UUID(str(user_id))
-        if not Sight(viewer).opening(service) and not _is_party(service, viewer) \
-                and not Service.acceptance_for_actor(service_uuid, viewer):     # whoever took it up still reaches it
-            return jsonify({'message': 'Not authorized to view this opening'}), 403
-
-        return jsonify(_enrich_service(service, viewer, include_exchanges=True)), 200
+        viewer = as_uuid(user_id)
+        if viewer is not None and (Sight(viewer).opening(service) or _is_party(service, viewer)
+                                   or Service.acceptance_for_actor(service_uuid, viewer)):   # whoever took it up still reaches it
+            return jsonify(_enrich_service(service, viewer, include_exchanges=True)), 200
+        if links.open_to_links(service.sphere_id):
+            return jsonify(links.outside_opening(service)), 200
+        if viewer is None:
+            return jsonify({'message': 'Sign in to see this opening', 'sign_in': True}), 401
+        return jsonify({'message': 'Not authorized to view this opening'}), 403
     except ValueError:
         return jsonify({'message': 'Invalid opening id'}), 400
     except Exception as e:

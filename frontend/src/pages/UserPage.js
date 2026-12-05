@@ -24,14 +24,18 @@ import { PersonaTag } from '../components/DemoTags';
 import { BlockButton, ReportButton } from '../components/Safety';
 import { messagesHref } from '../utils/thread';
 import { BothKnow } from '../components/Following';
+import { SignInToSee } from '../components/OutsideNote';
+import { useDocumentTitle } from '../utils/useDocumentTitle';
 
 function UserPage() {
-    const { userId: viewerId } = useLogin();
+    const { userId: viewerId, authChecked } = useLogin();
     const [params] = useSearchParams();
     const id = params.get('id');
 
     const [user, setUser] = useState(null);
-    const { data: trail } = useTrail(id, { enabled: !!viewerId });
+    const [signIn, setSignIn] = useState(false);       // signed out, and not an AI persona's profile
+    // Signed out, the profile is an AI persona's (the only ones that open): its trail is public too.
+    const { data: trail } = useTrail(id, { enabled: !!viewerId || !!user?.outside });
     const exchangeCount = (trail?.entries || []).filter((e) => e.type === 'exchange').length;
     const [services, setServices] = useState([]);
     const [valueCards, setValueCards] = useState([]);
@@ -44,29 +48,38 @@ function UserPage() {
 
     const fetchAll = useCallback(async () => {
         if (!id) { setLoading(false); return; }
+        setSignIn(false);
+        let found = null;
         try {
             const res = await api.get(`/api/users/${id}`);
-            setUser(res.data);
+            found = res.data;
+            setUser(found);
         } catch (e) {
-            console.error('Error loading user:', e);
+            if (e.response?.status === 401) setSignIn(true);
+            else console.error('Error loading user:', e);
         }
-        try {
-            const res = await api.get('/api/openings');
-            const userServices = (res.data || [])
-                .filter((s) => s.provider_id === id)
-                .map(mapService);
-            setServices(userServices);
-        } catch (e) {
-            // ignore
+        if (found?.outside) {
+            // A signed-out visitor on an AI persona's profile: its openings come with it.
+            setServices((found.openings || []).map(mapService));
+        } else if (viewerId) {
+            try {
+                const res = await api.get('/api/openings');
+                const userServices = (res.data || [])
+                    .filter((s) => s.provider_id === id)
+                    .map(mapService);
+                setServices(userServices);
+            } catch (e) {
+                // ignore
+            }
         }
         try {
             const vcRes = await api.get(`/api/value_cards/${id}`);
             setValueCards(vcRes.data || []);
         } catch (_) {}
         setLoading(false);
-    }, [id]);
+    }, [id, viewerId]);
 
-    useEffect(() => { fetchAll(); }, [fetchAll]);
+    useEffect(() => { if (authChecked) fetchAll(); }, [fetchAll, authChecked]);
     useEffect(() => { setFollowing(!!user?.is_following); }, [user]);
 
     const isOwnPage = !!viewerId && String(viewerId) === String(id);
@@ -79,7 +92,10 @@ function UserPage() {
         }
     };
 
+    useDocumentTitle(user ? [user.name, user.surname].filter(Boolean).join(' ') : null);
+
     if (loading) return <div className="route-loading">Loading…</div>;
+    if (signIn) return <SignInToSee what="This profile is for LogoSphere's members." />;
     if (!user) return (
         <div className="container">
             <main><p className="empty-state">User not found.</p></main>
@@ -147,7 +163,7 @@ function UserPage() {
                 </div>
 
                 {viewerId && !isOwnPage && <BothKnow personId={id} />}
-                <ConnectionsPanel ownerId={id} viewerId={viewerId} />
+                {viewerId && <ConnectionsPanel ownerId={id} viewerId={viewerId} />}
             </aside>
 
             <main>

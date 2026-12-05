@@ -511,6 +511,8 @@ data class Community(
     @SerialName("confirm_policy") val confirmPolicy: String? = null,
     /** Sphere: every new member is enrolled in it. */
     @SerialName("is_sandbox") val isSandbox: Boolean = false,
+    /** Sphere: who a link to it, or to something in it, shows that thing to: anyone (what, never who) or members. */
+    @SerialName("link_policy") val linkPolicy: String? = null,
     /** Detail endpoint, managers only: join requests awaiting approval. */
     @SerialName("pending_members") val pendingMembers: List<PersonRef> = emptyList(),
     val admin1: String? = null,

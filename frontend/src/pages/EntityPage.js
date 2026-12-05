@@ -5,8 +5,10 @@
 //
 // Data: one detail request via the query layer (members, value cards and a
 // sphere's alliance/project ids embedded). Activity (openings, trail) is only
-// fetched for viewers allowed to see it. A logged-out visitor can view a
-// sphere flagged public through the no-auth endpoint.
+// fetched for viewers allowed to see it. A logged-out visitor sees a sphere
+// through the no-auth endpoint, and an alliance or project through the detail
+// one: what a direct link shows (server: app/utils/links.py), everything in
+// the demo.
 import React, { useEffect, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import PropTypes from 'prop-types';
@@ -33,6 +35,8 @@ import GroupDocuments from '../components/GroupDocuments';
 import GroupChecklists from '../components/Checklists';
 import EventList from '../components/EventList';
 import { InviteLink } from '../components/Invitations';
+import { OutsideNote, SignInToSee } from '../components/OutsideNote';
+import { useDocumentTitle } from '../utils/useDocumentTitle';
 import '../styles/EntityPage.css';
 import '../styles/ValueCardChip.css';
 
@@ -83,13 +87,14 @@ export default function EntityPage({ kind }) {
     const resolvedId = id || (legacyName ? byName[legacyName] : null);
 
     const anonymous = authChecked && !userId;
-    const detail = useEntity(kind, resolvedId, { enabled: !!userId });
-    const pub = usePublicSphere(resolvedId, { enabled: anonymous && kind === 'sphere' });
-    const entity = anonymous ? pub.data : detail.data;
-    const loading = !authChecked || (anonymous ? pub.isLoading : detail.isLoading) || (!id && legacyName && !resolvedId && !detail.isError);
+    const viaPublic = anonymous && kind === 'sphere';
+    const detail = useEntity(kind, resolvedId, { enabled: !!userId || (anonymous && kind !== 'sphere') });
+    const pub = usePublicSphere(resolvedId, { enabled: viaPublic });
+    const entity = viaPublic ? pub.data : detail.data;
+    const loading = !authChecked || (viaPublic ? pub.isLoading : detail.isLoading) || (!id && legacyName && !resolvedId && !detail.isError);
 
     const perms = usePermissions(kind, entity);
-    const canViewActivity = anonymous ? !!entity?.is_public : perms.canViewActivity;
+    const canViewActivity = anonymous ? !!(entity?.is_public || entity?.is_demo) : perms.canViewActivity;
 
     const openings = useOpenings({ enabled: !!userId && canViewActivity });
     const tabParam = params.get('tab');
@@ -101,15 +106,14 @@ export default function EntityPage({ kind }) {
     const [leaveArmed, setLeaveArmed] = useState(false);
 
     const eid = entity ? (entity[ID_KEY[kind]] || entity.id) : null;
+    useDocumentTitle(entity?.name);
 
     if (loading) return <div className="ep-loading">Loading…</div>;
     if (!entity) return (
         <div className="ep-page">
-            <p className="ep-not-found">
-                {anonymous && kind === 'sphere'
-                    ? <>This sphere is private. <Link to="/login">Log in</Link> to see it.</>
-                    : `${NOUN[kind]} not found.`}
-            </p>
+            {anonymous
+                ? <SignInToSee what={kind === 'sphere' ? 'This sphere is for its members.' : `This ${kind} is for its sphere's members.`} />
+                : <p className="ep-not-found">{`${NOUN[kind]} not found.`}</p>}
         </div>
     );
 
@@ -245,11 +249,23 @@ export default function EntityPage({ kind }) {
             )}
 
             {!canViewActivity ? (
-                <p className="ep-empty" style={{ padding: '0 0.5rem' }}>
-                    {userId
-                        ? `Join this ${kind} to see its meaning trail, openings and people.`
-                        : 'Log in and join this sphere to see its activity.'}
-                </p>
+                (anonymous || entity.outside) ? (
+                    // Opened by a link from outside: what it is, and how to take part.
+                    <div className="ep-outside">
+                        <OutsideNote noun={kind} signedIn={!!userId} isDemo={!!entity.is_demo}
+                                     sphere={kind !== 'sphere' && entity.sphere_id ? { id: entity.sphere_id, name: entity.sphere_name } : null} />
+                        {(entity.value_cards || []).length > 0 && (
+                            <div className="ep-aside-section">
+                                <h4>{simple ? 'What we care about' : 'Charter'}</h4>
+                                <CompactValueGraph entityId={eid} cards={entity.value_cards} currentUserId={userId} manageHref={null} />
+                            </div>
+                        )}
+                    </div>
+                ) : (
+                    <p className="ep-empty" style={{ padding: '0 0.5rem' }}>
+                        {`Join this ${kind} to see its meaning trail, openings and people.`}
+                    </p>
+                )
             ) : (
                 <div className="ep-layout">
                     <aside className="ep-aside">
@@ -294,8 +310,8 @@ export default function EntityPage({ kind }) {
                             </div>
                         )}
 
-                        {kind !== 'sphere' && <GroupDocuments groupId={eid} />}
-                        {kind !== 'sphere' && (
+                        {kind !== 'sphere' && !anonymous && <GroupDocuments groupId={eid} />}
+                        {kind !== 'sphere' && !anonymous && (
                             <GroupChecklists groupId={eid} manageHref={`/${kind}-management?id=${eid}&tab=checklists`} />
                         )}
 
@@ -358,7 +374,7 @@ export default function EntityPage({ kind }) {
                         {activeTab === 'meaning_trail' && (
                             // A visitor of a public sphere can't load its trail (it's
                             // members-only); don't tell them it's empty.
-                            anonymous
+                            anonymous && !entity.is_demo
                                 ? <p className="empty-state"><Link to="/login">Log in</Link> to see this {kind}'s Meaning Trail.</p>
                                 : <TrailView key={eid} trailId={eid} empty={`No meaning trail recorded yet for this ${kind}.`} />
                         )}

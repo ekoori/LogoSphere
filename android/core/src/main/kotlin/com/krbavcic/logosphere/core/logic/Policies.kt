@@ -32,6 +32,10 @@ object Policies {
         "confirm_policy", "Acceptances of the alliance's openings confirmed by",
         listOf("lead" to "The Lead only", "board" to "The Lead and Board members", "any-member" to "Any member"),
     )
+    private val LINKS = Field(
+        "link_policy", "Who a link opens for",
+        listOf("anyone" to "Anyone with the link — what it is, never who", "members" to "Members only"),
+    )
     private val PHASE = Field(
         "phase", "Project phase",
         listOf("ongoing" to "Ongoing — taking openings and contributors", "closed" to "Closed — archived; no new openings"),
@@ -39,7 +43,7 @@ object Policies {
 
     /** The fields a manager may set directly, per kind (a sphere's public/sandbox flags are separate). */
     fun fields(kind: CommunityKind): List<Field> = when (kind) {
-        CommunityKind.Sphere -> listOf(JOIN, DECISION)
+        CommunityKind.Sphere -> listOf(JOIN, DECISION, LINKS)
         CommunityKind.Alliance -> listOf(JOIN, DECISION, PM, CONFIRM)
         CommunityKind.Project -> listOf(JOIN, DECISION, PHASE)
     }
@@ -51,6 +55,7 @@ object Policies {
         "pm_policy" -> community.pmPolicy
         "confirm_policy" -> community.confirmPolicy
         "phase" -> community.phase
+        "link_policy" -> community.linkPolicy
         else -> null
     } ?: default(key)
 
@@ -60,6 +65,7 @@ object Policies {
         "pm_policy" -> "single-pm"
         "confirm_policy" -> "board"
         "phase" -> "ongoing"
+        "link_policy" -> "anyone"
         else -> ""
     }
 
@@ -70,6 +76,7 @@ object Policies {
         "single-pm" to "Each project's own manager", "board" to "Lead and Board members",
         "lead" to "The Lead only", "any-member" to "Any member",
         "ongoing" to "Ongoing", "closed" to "Closed (archived)",
+        "anyone" to "Anyone with the link", "members" to "Members only",
     )
 
     /** A policy value in words, as the governance panel shows it. */

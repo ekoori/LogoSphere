@@ -286,7 +286,7 @@ private fun SettingsForm(
         )
         PlaceFields(place.takeIf { storedPlace != null }, { place = it }, "Where it is")
         // Hidden isn't cleared: only what changed is sent.
-        fields.filter { !simple || it.key == "phase" }.forEach { field ->
+        fields.filter { !simple || it.key == "phase" || it.key == "link_policy" }.forEach { field ->
             Picker(
                 label = field.label,
                 choices = field.options.map { (value, label) ->
@@ -302,6 +302,12 @@ private fun SettingsForm(
             maxLines = 5,
         )
         if (c.kind == CommunityKind.Sphere) {
+            MetaText(
+                if (c.isDemo) "Everything in a demo sphere opens for anyone: its members are AI personas."
+                else "A link to this sphere or to one of its openings, alliances or projects — shared in a post or a message — " +
+                    "shows anyone what it is, with its picture: never who is in it. Members only keeps all of it for this sphere's members.",
+                maxLines = 5,
+            )
             Toggle(
                 "Public activity",
                 "When on, anyone — even visitors without an account — can see this sphere's projects, alliances and openings.",

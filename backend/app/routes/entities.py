@@ -5,7 +5,8 @@
 # list, role vocabulary, who may manage) live in KINDS below and everything
 # else is shared.
 #
-#   GET    /api/<kind>s/<id>                       detail (+members, value cards)
+#   GET    /api/<kind>s/<id>                       detail (+members, value cards); outsiders
+#                                                  get what a direct link shows (utils/links.py)
 #   PATCH  /api/<kind>s/<id>                       name / description / join_policy
 #   POST   /api/<kind>s/<id>/join                  join (or request to join)
 #   POST   /api/<kind>s/<id>/leave                 leave (or withdraw a request)
@@ -26,10 +27,11 @@ from app.models.openings import Service
 from app.models.value_card import ValueCard
 from app.utils.permissions import can_manage_entity, is_platform_admin
 from app.utils.validation import is_supported_image, entity_image_response
-from app.middleware.session_middleware import validate_session
-from app.utils.access import Sight, without_people
+from app.middleware.session_middleware import optional_session, validate_session
+from app.utils.access import Sight, as_uuid, group_without_people, without_people
 from app.utils.search_vectors import invalidate_index
-from app.utils import places
+from app.utils import links, places
+from app.utils.links import LINK_POLICIES
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +39,8 @@ JOIN_POLICIES = ('open', 'approval')
 # Editable policy fields per kind (managers may set these directly; members may
 # also put them to a vote - see routes/governance.py).
 POLICY_FIELDS = {
-    'sphere':   {'join_policy': JOIN_POLICIES, 'decision_policy': ('majority', 'supermajority', 'consensus')},
+    'sphere':   {'join_policy': JOIN_POLICIES, 'decision_policy': ('majority', 'supermajority', 'consensus'),
+                 'link_policy': LINK_POLICIES},
     'alliance': {'join_policy': JOIN_POLICIES, 'decision_policy': ('majority', 'supermajority', 'consensus'),
                  'pm_policy': ('single-pm', 'board'), 'confirm_policy': ('lead', 'board', 'any-member')},
     'project':  {'join_policy': JOIN_POLICIES, 'decision_policy': ('majority', 'supermajority', 'consensus'),
@@ -141,18 +144,57 @@ def _detail_dict(entity, k, viewer):
     return d
 
 
+def _outside_dict(entity, k):
+    """An alliance or project as a direct link shows it to someone outside its
+    sphere: what it is, not who is in it (people too in a demo sphere)."""
+    d = entity.to_dict(include_image=False)
+    in_demo = links.shows_people(entity.sphere_id)
+    if not in_demo:
+        d = group_without_people(d)
+    for key in ('pending_members', 'member_roles'):
+        d.pop(key, None)
+    eid = _entity_id(entity, k)
+    d['value_cards'] = [c.to_dict() for c in ValueCard.get_for_user(eid)]
+    d['can_manage'] = False
+    d['contact'] = None
+    d['point'] = None
+    d['distance'] = None
+    d['outside'] = True
+    if in_demo:
+        # The demo shows everything: its openings too, as the page picks them
+        # for members (posted by it, or for one of its projects).
+        from app.utils.demo import is_agent
+        projects = set(entity.projects or []) if k['noun'] == 'alliance' else {entity.name}
+        d['openings'] = [
+            {**s.to_dict(include_image=False), 'is_demo': True,
+             'provider_is_agent': is_agent(getattr(s, 'acting_user_id', None) or s.provider_id)}
+            for s in Service.get_all()
+            if s.is_current and s.sphere_id == entity.sphere_id
+            and (s.provider_id == eid or (s.project_name and s.project_name in projects))
+            and (s.cadence == 'perpetual' or s.status not in ('In Progress', 'Completed'))]
+    return d
+
+
 # ── Detail / basic edit ──────────────────────────────────────────────────────
-@validate_session
+@optional_session
 def get_entity(kind, entity_id, user_id=None):
     if request.method == 'OPTIONS':
         return app.make_default_options_response(), 200
     try:
         k = _kind(kind)
-        viewer = uuid.UUID(str(user_id))
+        viewer = as_uuid(user_id)
         entity = k['model'].get_by_id(entity_id)
-        if not entity or not _can_view(entity, k, viewer):
+        if not entity:
             return jsonify({'message': f'{k["noun"].capitalize()} not found'}), 404
-        return jsonify(_detail_dict(entity, k, viewer)), 200
+        if viewer is not None and _can_view(entity, k, viewer):
+            return jsonify(_detail_dict(entity, k, viewer)), 200
+        # Someone outside: a signed-out visitor, or a member of another sphere
+        # who was sent a link. Spheres signed out go through /api/public/spheres.
+        if k['noun'] != 'sphere' and links.open_to_links(entity.sphere_id):
+            return jsonify(_outside_dict(entity, k)), 200
+        if viewer is None:
+            return jsonify({'message': f'Sign in to see this {k["noun"]}', 'sign_in': True}), 401
+        return jsonify({'message': f'{k["noun"].capitalize()} not found'}), 404
     except (KeyError, ValueError):
         return jsonify({'message': 'Not found'}), 404
     except Exception as e:

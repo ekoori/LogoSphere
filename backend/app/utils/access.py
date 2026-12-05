@@ -6,7 +6,9 @@
 # shared it with (the opening, not its sphere's people), platform admins see
 # everything, a public sphere
 # shows its activity (signed-out visitors get counts, not people), and demo
-# spheres list their members (they are AI personas).
+# spheres show everything, their members too, to anyone, signed in or not
+# (they are AI personas). What a direct link shows someone outside a sphere
+# is app/utils/links.py's.
 #
 # Make one Sight per request: it reads the viewer's spheres once.
 import uuid
@@ -58,9 +60,10 @@ class Sight:
         return as_uuid(sphere_id) in self.spheres
 
     def sphere(self, sphere_id):
-        """May see what happens inside this sphere (no sphere: any member may)."""
+        """May see what happens inside this sphere (no sphere: any member may;
+        a demo sphere: anyone)."""
         if self.id is None:
-            return False
+            return bool(sphere_id) and demo.is_demo_sphere(as_uuid(sphere_id))
         return not sphere_id or self.admin or self.member_of(sphere_id)
 
     def opening(self, opening):
@@ -88,13 +91,14 @@ class Sight:
 
     def exchange(self, row):
         if self.id is None:
-            return False
+            where = exchange_sphere(row)
+            return bool(where) and self.sphere(where)
         return self.sphere(exchange_sphere(row)) or self.party(row)
 
     def people_of(self, sphere):
         """May see who is in this sphere."""
         if self.id is None:
-            return False
+            return bool(sphere.is_demo)
         return self.admin or self.member_of(sphere.sphere_id) or bool(sphere.is_public) or bool(sphere.is_demo)
 
     def value_cards(self, owner_id):
@@ -102,22 +106,23 @@ class Sight:
         owner = as_uuid(owner_id)
         if owner is None:
             return 'hidden' if self.id else 'signin'
-        sphere = session.execute('SELECT sphere_id, is_public FROM spheres WHERE sphere_id = %s', [owner]).one()
+        from app.utils import links             # it builds on this module
+        sphere = session.execute('SELECT sphere_id FROM spheres WHERE sphere_id = %s', [owner]).one()
         if sphere:                                  # spheres are discoverable: so is what they stand for
-            return 'ok' if self.id or sphere.is_public else 'signin'
+            return 'ok' if self.id or links.open_to_links(owner) else 'signin'
         for table, column, members in (('alliances', 'alliance_id', 'members'),
                                        ('projects', 'project_id', 'participants')):
             row = session.execute(f'SELECT sphere_id, {members} FROM {table} WHERE {column} = %s', [owner]).one()
             if not row:
                 continue
-            if self.id is None:
-                parent = row.sphere_id and session.execute(
-                    'SELECT is_public FROM spheres WHERE sphere_id = %s', [row.sphere_id]).one()
-                return 'ok' if parent and parent.is_public else 'signin'
-            if self.sphere(row.sphere_id) or self.id in (getattr(row, members) or []):
+            if self.sphere(row.sphere_id) or (self.id and self.id in (getattr(row, members) or [])):
                 return 'ok'
-            return 'hidden'
-        return 'ok' if self.id else 'signin'        # a person's: for signed-in members
+            if links.open_to_links(row.sphere_id):  # what a direct link to it shows
+                return 'ok'
+            return 'signin' if self.id is None else 'hidden'
+        if self.id is None:                         # a person's: for signed-in members, an AI persona's for anyone
+            return 'ok' if links.person_is_open(owner) else 'signin'
+        return 'ok'
 
 
 def without_people(sphere_dict):

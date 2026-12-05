@@ -97,6 +97,8 @@ export function mapService(s) {
         // The demonstration: from a demo sphere / posted by an AI persona.
         isDemo: !!s.is_demo,
         providerIsAgent: !!s.provider_is_agent,
+        // Opened by a direct link from outside its sphere: what it is, not who (server: utils/links.py).
+        outside: !!s.outside,
         // Confirmed exchanges spawned from this opening (single-opening page).
         exchanges: (s.exchanges || []).map((x) => ({
             exchangeId: x.exchange_id,

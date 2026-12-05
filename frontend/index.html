@@ -16,10 +16,21 @@
         if (dark) document.querySelector('meta[name="theme-color"]').setAttribute('content', '#171c13');
       } catch (e) {}
     </script>
-    <meta
-      name="description"
-      content="LogoSphere — a community platform built on the gift economy and liquid democracy."
-    />
+    <!-- share:start The server swaps this block for each page's own title, description and link
+         preview (backend/app/utils/share_meta.py); what is here is the default, used when it can't. -->
+    <title>LogoSphere</title>
+    <meta name="description" content="Ask for help, offer it, say a real thank-you, and keep a record your whole group can see growing. A gift-economy home for groups: free, ad-free and open source." />
+    <meta property="og:site_name" content="LogoSphere" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="LogoSphere" />
+    <meta property="og:description" content="Ask for help, offer it, say a real thank-you, and keep a record your whole group can see growing. A gift-economy home for groups: free, ad-free and open source." />
+    <meta property="og:image" content="https://logosphere.earth/api/share/page/home.jpg?v=1" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Favors, remembered, not lost in a chat thread, LogoSphere" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <!-- share:end -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -28,7 +39,6 @@
     />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.json" />
-    <title>LogoSphere</title>
   </head>
   <body>
     <div id="root"></div>

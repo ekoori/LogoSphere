@@ -13,8 +13,11 @@ from app.utils.demo import agent_ids
 
 class Sphere:
     def __init__(self, sphere_id, name, description, meaning_graph, location, image, admin1, participants, alliances, projects, values, member_roles=None, is_sandbox=False, is_public=False, join_policy=None, has_image=None,
-                 decision_policy=None, is_demo=False, image_object=None, place=None):
+                 decision_policy=None, is_demo=False, image_object=None, place=None, link_policy=None):
         self.image_object = image_object
+        # Who a direct link to something in it shows that thing to: 'anyone'
+        # (what it is, never who; the default) or 'members' (app/utils/links.py).
+        self.link_policy = link_policy or 'anyone'
         self.place = place          # JSON (app/utils/places.py); never in to_dict
         self.sphere_id = sphere_id
         self.name = name
@@ -76,6 +79,7 @@ class Sphere:
             'is_demo': self.is_demo,
             'join_policy': self.join_policy,
             'decision_policy': self.decision_policy,
+            'link_policy': self.link_policy,
         }
         if include_members:
             d['members'] = self.members_list()
@@ -204,7 +208,7 @@ class Sphere:
     # Every column except the banner blob - lists and detail never need it.
     _COLS = ("sphere_id, name, description, meaning_graph, location, admin1, participants, "
              "alliances, projects, values, member_roles, is_sandbox, is_public, join_policy, has_image, decision_policy, "
-             "is_demo, image_object, place")
+             "is_demo, image_object, place, link_policy")
 
     @classmethod
     def _from_row(cls, row):
@@ -221,7 +225,8 @@ class Sphere:
             decision_policy=getattr(row, 'decision_policy', None),
             is_demo=getattr(row, 'is_demo', False),
             image_object=getattr(row, 'image_object', None),
-            place=getattr(row, 'place', None))
+            place=getattr(row, 'place', None),
+            link_policy=getattr(row, 'link_policy', None))
 
     @classmethod
     def get_all(cls):
@@ -260,6 +265,8 @@ class Sphere:
     @classmethod
     def ensure_lookup(cls):
         cassandra_session.execute(cls.MEMBERS_DDL)
+        # Before any query lists it in _COLS.
+        cassandra_session.execute('ALTER TABLE spheres ADD IF NOT EXISTS link_policy text')
 
     @classmethod
     def remember_member(cls, sphere_id, user_id):

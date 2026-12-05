@@ -62,6 +62,7 @@ from app.routes import announcements as announcement_routes
 from app.routes import documents as document_routes
 from app.routes import checklists as checklist_routes
 from app.routes import invites as invite_routes
+from app.routes import share as share_routes
 from app.routes.search import search, search_vicinity
 from app.routes.demo import get_demo, join_demo
 from app.routes.value_cards import get_value_cards, create_value_card, edit_value_card, delete_value_card, create_entity_value_card, edit_entity_value_card, delete_entity_value_card, clone_value_card, endorse_value_card, review_value_card, endorse_entity_value_card, review_entity_value_card
@@ -204,6 +205,8 @@ announcement_routes.register(app)
 document_routes.register(app)
 checklist_routes.register(app)
 invite_routes.register(app)
+# Link previews: each page's title, description and card for social networks.
+share_routes.register(app)
 activity_routes.register(app)
 app.add_url_rule('/api/search', view_func=search, methods=['GET', 'OPTIONS'])
 app.add_url_rule('/api/search/vicinity', view_func=search_vicinity, methods=['GET', 'OPTIONS'])

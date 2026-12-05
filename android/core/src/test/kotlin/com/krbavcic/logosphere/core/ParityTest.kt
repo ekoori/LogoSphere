@@ -142,7 +142,7 @@ class ParityTest {
 
     @Test
     fun policiesPerKind() {
-        assertEquals(listOf("join_policy", "decision_policy"), Policies.fields(CommunityKind.Sphere).map { it.key })
+        assertEquals(listOf("join_policy", "decision_policy", "link_policy"), Policies.fields(CommunityKind.Sphere).map { it.key })
         assertEquals(listOf("join_policy", "decision_policy", "pm_policy", "confirm_policy"), Policies.fields(CommunityKind.Alliance).map { it.key })
         assertEquals(listOf("join_policy", "decision_policy", "phase"), Policies.fields(CommunityKind.Project).map { it.key })
         val g = Fixtures.decode<GroupGovernance>("governance.json")

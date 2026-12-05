@@ -80,6 +80,7 @@ tags:
   - name: Invitations
   - name: Documents
   - name: Checklists
+  - name: Sharing
 
 paths:
 
@@ -297,7 +298,12 @@ paths:
   /api/users/{target_id}:
     get:
       summary: Get a user's public profile
+      description: >-
+        Real people's profiles are for signed-in members: without a session 401 (`sign_in: true`). An AI
+        persona's opens for anyone, as the demo does (`outside: true`, `is_agent: true`, with the openings it
+        has up in demo spheres).
       operationId: getPublicUser
+      security: [{}, { bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/TargetId'
       responses:
@@ -1663,7 +1669,13 @@ paths:
         '500': { $ref: '#/components/responses/InternalError' }
     get:
       summary: Get a single opening
+      description: >-
+        Without a session, or for a member of another sphere, an opening whose sphere doesn't keep links for
+        its members (`link_policy`, see /api/page) comes back as a direct link shows it: what it is, with
+        `outside: true` and nothing of who posted it, who took it up or its exchanges (all of it in a demo
+        sphere). Otherwise 401 with `sign_in: true` without a session, 403 with one.
       operationId: getOpening
+      security: [{}, { bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/ServiceId'
       responses:
@@ -1681,6 +1693,11 @@ paths:
                         items: { $ref: '#/components/schemas/MeaningTrailEntry' }
         '400':
           description: Invalid opening id.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: "No session, and its sphere keeps links for its members (`sign_in: true`)."
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1947,9 +1964,10 @@ paths:
       summary: List a user's or entity's current value cards
       description: >-
         Signed-in members read each other's cards and the charters of groups
-        they may see (404 otherwise). Without a session only a public sphere's
-        charter, or that of an alliance or project inside one, is returned (401
-        otherwise). Only the current (non-superseded) version of each card;
+        they may see, and a group's charter wherever a direct link would show
+        the group (404 otherwise). Without a session: the charter of a sphere,
+        alliance or project a direct link shows, and an AI persona's cards
+        (401 otherwise). Only the current (non-superseded) version of each card;
         edits are versioned, not overwritten in place.
       operationId: listValueCards
       security: [{}, { bearerAuth: [] }]
@@ -2571,8 +2589,14 @@ paths:
   /api/alliances/{entity_id}:
     get:
       summary: "Get a alliance with its members and roles"
+      description: >-
+        Someone who can't see it (no session, or a member of another sphere) gets what a direct link shows
+        when its sphere doesn't keep links for members: name, words, picture, value cards and member count,
+        with `outside: true` and no people (people too in a demo sphere). Otherwise 401 (`sign_in: true`)
+        without a session, 404 with one.
       operationId: getAlliance
       tags: [Alliances]
+      security: [{}, { bearerAuth: [] }]
       parameters:
         - { name: entity_id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -2706,8 +2730,11 @@ paths:
   /api/projects/{entity_id}:
     get:
       summary: "Get a project with its members and roles"
+      description: >-
+        As GET /api/alliances/{entity_id}: someone outside gets what a direct link shows, or 401/404.
       operationId: getProject
       tags: [Projects]
+      security: [{}, { bearerAuth: [] }]
       parameters:
         - { name: entity_id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -2727,7 +2754,11 @@ paths:
 
   /api/public/spheres/{sphere_id}:
     get:
-      summary: "A public sphere as visitors see it (no session needed)"
+      summary: "A sphere as a direct link shows it (no session needed)"
+      description: >-
+        What it is, never who is in it (`outside: true`, `members` empty, with project_count and
+        alliance_count); its projects, alliances and openings too when it is public (`is_public`); and its
+        members as well in a demo sphere, whose members are AI personas.
       operationId: getPublicSphere
       tags: [Spheres]
       security: []
@@ -2735,6 +2766,7 @@ paths:
         - { name: sphere_id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         '200': { description: OK }
+        '404': { description: "No such sphere, or it keeps links for its members (and isn't public or a demo)." }
         '500': { $ref: '#/components/responses/InternalError' }
 
   /api/search/vicinity:
@@ -2832,8 +2864,13 @@ paths:
   /api/spheres/{entity_id}:
     get:
       summary: "Get a sphere with its members and roles"
+      description: >-
+        Signed-out visitors read a sphere at /api/public/spheres/{sphere_id}. Its `link_policy` (anyone or
+        members) says whom a direct link to it, or to an opening, alliance or project in it, shows that thing
+        to; managers set it with PATCH, and members may put it to a vote.
       operationId: getSphere
       tags: [Spheres]
+      security: [{}, { bearerAuth: [] }]
       parameters:
         - { name: entity_id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -2842,6 +2879,9 @@ paths:
         '500': { $ref: '#/components/responses/InternalError' }
     patch:
       summary: "Update a sphere (its managers)"
+      description: >-
+        Any of name, description, join_policy (open, approval), decision_policy (majority, supermajority,
+        consensus) and link_policy (anyone, members).
       operationId: updateSphere
       tags: [Spheres]
       parameters:
@@ -2929,7 +2969,10 @@ paths:
         `shown` while the run is folded (runs of three or more fold to the
         highlighted ones, else the newest). A person's trail is open to
         members; a group's to its sphere; an exchange's to whoever can see it.
+        Without a session only what is in a demo sphere opens: an AI persona's
+        trail, a demo group's, a demo exchange's.
       operationId: getTrail
+      security: [{}, { bearerAuth: [] }]
       parameters:
         - { name: trail_id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -4260,6 +4303,57 @@ paths:
             `people` the caller follows or had an exchange with, who had an exchange with this person. Only
             exchanges the caller can see count, and nobody learns whom someone else follows.
       tags: [User Management]
+
+  # ─────────────────────────── Sharing ───────────────────────────
+
+  /api/page:
+    get:
+      summary: "A page of the site with its own link preview"
+      description: >-
+        The built index.html with the page's title, description, canonical address and Open Graph / Twitter
+        card tags put between its `share:start` and `share:end` comments. nginx sends every page address here
+        (not files, not /api), naming it in the `X-Page-Uri` header, and serves the plain file if this fails.
+        An opening, alliance, project or sphere is described when a direct link to it shows what it is (its
+        sphere's `link_policy` is anyone, or it is public or a demo sphere), an AI persona's profile too;
+        anything else gets the same plain words with `noindex`, so a preview never tells whether a private
+        thing exists.
+      operationId: getPage
+      security: []
+      parameters:
+        - { name: X-Page-Uri, in: header, required: false, schema: { type: string }, description: "The page's path and query, e.g. /opening?id=…" }
+        - { name: uri, in: query, required: false, schema: { type: string }, description: "The same, when there's no header" }
+      responses:
+        '200': { description: The page, text/html. }
+        '304': { description: Unchanged since the ETag sent. }
+        '503': { description: No frontend build on this server. }
+      tags: [Sharing]
+
+  /api/share/page/{slug}.jpg:
+    get:
+      summary: "The 1200×630 card for a page that is the same for everyone"
+      operationId: getPageCard
+      security: []
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string }, description: "home, about, how-it-works, privacy, tos, child-safety, contribute, donate, meaning-graph, join, invite or private" }
+      responses:
+        '200': { description: "image/jpeg, cached for a day (addresses carry ?v=)" }
+        '404': { description: No such page. }
+      tags: [Sharing]
+
+  /api/share/{kind}/{item_id}.jpg:
+    get:
+      summary: "The 1200×630 card for an opening, alliance, project, sphere or AI persona"
+      description: >-
+        Its title, label, place and picture. When a direct link doesn't show it, the same private card as
+        for no such thing (cached for an hour).
+      operationId: getItemCard
+      security: []
+      parameters:
+        - { name: kind, in: path, required: true, schema: { type: string, enum: [opening, alliance, project, sphere, person] } }
+        - { name: item_id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: "image/jpeg" }
+      tags: [Sharing]
 
 components:
   securitySchemes:

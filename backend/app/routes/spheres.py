@@ -6,8 +6,8 @@ from app.utils.permissions import can_manage_entity, is_platform_admin
 from app.utils.validation import is_supported_image, entity_image_response
 from app.middleware.session_middleware import validate_session
 from app.utils.access import Sight, group_without_people, without_people
-from app.utils.demo import is_agent, is_demo_sphere
-from app.utils import places
+from app.utils.demo import is_agent
+from app.utils import links, places
 import uuid
 
 logger = logging.getLogger(__name__)
@@ -134,12 +134,13 @@ def update_sphere_governance(sphere_id, user_id=None):
 
 
 def get_public_sphere(sphere_id):
-    """Public, no-auth view of a sphere's activity — only when the sphere has
-    been flagged `is_public`. Returns the sphere plus its projects, alliances
-    and openings so logged-out visitors can see what's happening inside."""
+    """Public, no-auth view of a sphere (app/utils/links.py): what it is for
+    anyone with the link unless it keeps links for its members; its projects,
+    alliances and openings too when it is public; and its people as well when
+    it is a demo sphere (they are AI personas)."""
     try:
         sphere = Sphere.get_by_id(sphere_id)
-        if not sphere or not sphere.is_public:
+        if not sphere or not links.open_to_links(sphere.sphere_id):
             return jsonify({'message': 'This sphere is not public'}), 404
 
         # Imported here to avoid a heavy import graph at module load.
@@ -148,16 +149,26 @@ def get_public_sphere(sphere_id):
         from app.models.openings import Service
 
         sid = sphere.sphere_id
-        # Signed-out visitors see what happens in the sphere, not who is in it.
-        d = without_people({**sphere.to_dict(include_image=False), 'members': []})
+        in_demo = bool(sphere.is_demo)
+        if in_demo:
+            d = {**sphere.to_dict(include_image=False), 'members': sphere.members_list(), 'is_public': True}
+        else:
+            # Signed-out visitors see what happens in the sphere, not who is in it.
+            d = without_people({**sphere.to_dict(include_image=False), 'members': []})
+        d['outside'] = True
+        if not sphere.is_public and not in_demo:
+            # Open to links only: what it is, not what happens in it.
+            d['project_count'] = len(sphere.projects or [])
+            d['alliance_count'] = len(sphere.alliances or [])
+            return jsonify(d), 200
 
+        hide = (lambda g: g) if in_demo else group_without_people
         d['project_list'] = [
-            group_without_people(p.to_dict(include_image=False)) for p in Project.get_all()
+            hide(p.to_dict(include_image=False)) for p in Project.get_all()
             if getattr(p, 'sphere_id', None) == sid]
         d['alliance_list'] = [
-            group_without_people(a.to_dict(include_image=False)) for a in Alliance.get_all()
+            hide(a.to_dict(include_image=False)) for a in Alliance.get_all()
             if getattr(a, 'sphere_id', None) == sid]
-        in_demo = is_demo_sphere(sid)
         d['openings'] = [
             # The demo and its personas are labelled for visitors as for members.
             {**s.to_dict(include_image=False), 'is_demo': in_demo,

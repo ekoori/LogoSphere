@@ -35,6 +35,7 @@ VOTABLE_POLICIES = {
         'join_policy': ('open', 'approval'),
         'decision_policy': DECISION_POLICIES,
         'is_public': ('true', 'false'),
+        'link_policy': ('anyone', 'members'),
     },
     'alliance': {
         'join_policy': ('open', 'approval'),
@@ -53,6 +54,7 @@ POLICY_LABELS = {
     'join_policy': 'Membership join policy',
     'decision_policy': 'How decisions pass',
     'is_public': 'Public activity',
+    'link_policy': 'Who a link to its openings, alliances and projects opens for',
     'pm_policy': 'Projects managed by',
     'confirm_policy': 'Acceptances confirmed by',
     'phase': 'Project phase',

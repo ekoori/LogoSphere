@@ -11,11 +11,11 @@ from flask import request, jsonify, current_app as app, Response
 from app.models.user import User
 from app.models.follow import Follow
 from app.models.notification import Notification
-from app.utils import messaging, safety
+from app.utils import links, messaging, safety
 from app.utils.validation import is_supported_image
 from app.utils.pictures import picture_response
 from app.utils.permissions import is_platform_admin
-from app.middleware.session_middleware import validate_session
+from app.middleware.session_middleware import optional_session, validate_session
 
 logger = logging.getLogger(__name__)
 
@@ -155,13 +155,20 @@ def get_user(user_id=None):
         response = jsonify({'message': 'Internal server error'})
         return response, 500
 
-@validate_session
+@optional_session
 def get_public_user(target_id, user_id=None):
     """Fetch any user's public profile by id (for /user?id=... pages).
-    `target_id` is the path param; `user_id` is the authenticated session user."""
+    `target_id` is the path param; `user_id` is the authenticated session user.
+    Signed out, only an AI persona's opens (app/utils/links.py), with the
+    openings it has up in its demo spheres."""
     if request.method == 'OPTIONS':
         return app.make_default_options_response(), 200
     try:
+        if user_id is None:
+            if not links.person_is_open(target_id):
+                return jsonify({'message': 'Sign in to see profiles', 'sign_in': True}), 401
+            found = links.outside_person(target_id)
+            return (jsonify(found), 200) if found else (jsonify({'message': 'User not found'}), 404)
         user = User.get(str(target_id))
         if not user:
             return jsonify({'message': 'User not found'}), 404

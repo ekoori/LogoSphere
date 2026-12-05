@@ -12,7 +12,7 @@ import logging
 
 from flask import current_app as app, jsonify, request
 
-from app.middleware.session_middleware import validate_session
+from app.middleware.session_middleware import optional_session, validate_session
 from app.models.acknowledgement import MAX_CARDS, MAX_TEXT, Acknowledgement, ensure_tables
 from app.models.meaning_trail import MeaningTrail
 from app.models.notification import Notification
@@ -54,8 +54,9 @@ def _run_dict(run, sight, names, owner):
     }
 
 
-@validate_session
+@optional_session
 def get_trail(trail_id, user_id=None):
+    # Signed out it opens only in a demo sphere or for an AI persona (Trail.readable).
     if request.method == 'OPTIONS':
         return _options()
     trail, sight = _open(trail_id, user_id)

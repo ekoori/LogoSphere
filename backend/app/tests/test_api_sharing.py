@@ -56,7 +56,10 @@ def test_shared_into_another_sphere_is_seen_there(two):
     ada, ben, cy = two['ada'], two['ben'], two['cy']
     opening = post_opening(ada, two['sphere'])
     path = f'/api/openings/{opening}'
-    assert opening not in listed(cy) and cy.get(path)[0] == 403
+    # A link shows Cy what it is, never who posted it; it isn't in Cy's list, nor Cy's to take up.
+    assert opening not in listed(cy)
+    status, outside = cy.get(path)
+    assert status == 200 and outside['outside'] is True and 'provider_id' not in outside
     assert cy.post(f'{path}/accept')[0] == 403
 
     status, shared = ada.post(f'{path}/spheres', {'sphere_ids': [str(two['second'])]})

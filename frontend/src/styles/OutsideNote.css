@@ -1,0 +1,43 @@
+/* components/OutsideNote.js: a direct link opened from outside. */
+.on-note {
+    background: var(--surface);
+    border: 1px solid var(--border-soft);
+    border-left: 4px solid var(--honey);
+    border-radius: var(--r-md);
+    padding: var(--sp-4) var(--sp-5);
+    margin: 0 0 var(--sp-5);
+    box-shadow: var(--shadow-sm);
+}
+
+.on-note--compact {
+    padding: var(--sp-3) var(--sp-4);
+    margin: 0;
+    box-shadow: none;
+}
+
+.on-note--page {
+    max-width: 38rem;
+    margin: var(--sp-8) auto;
+    text-align: center;
+    border-left-width: 1px;
+    border-top: 4px solid var(--honey);
+}
+
+.on-note-words {
+    margin: 0;
+    color: var(--ink-soft);
+    line-height: 1.5;
+}
+
+.on-note-words a { color: var(--moss); font-weight: 600; }
+
+.on-note-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+    margin-top: var(--sp-3);
+}
+
+.on-note--page .on-note-actions { justify-content: center; }
+
+.on-note-btn { min-height: 40px; }

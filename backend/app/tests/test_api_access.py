@@ -98,14 +98,17 @@ def test_outsiders_neither_accept_nor_appreciate(api, riverside_opening):
 
 
 # -- Value cards and member lists ----------------------------------------------
-def test_value_cards_need_a_session(app, api):
-    marie = api.uid('marie')
-    assert signed_out(app, f'/api/value_cards/{marie}')[0] == 401
-    assert api.get(f'/api/value_cards/{marie}', who='elon')[0] == 200       # members see each other's
+def test_a_persons_value_cards_need_a_session(app, api):
+    admin = api.uid('admin')        # a real person (AI personas' cards are open, as the demo is)
+    assert signed_out(app, f'/api/value_cards/{admin}')[0] == 401
+    assert api.get(f'/api/value_cards/{admin}', who='elon')[0] == 200       # members see each other's
 
 
-def test_a_charter_is_public_only_with_its_sphere(app, api, private_sphere):
+def test_a_charter_shows_wherever_a_link_shows_its_sphere(app, api, private_sphere):
     assert api.post(f'/api/entity_value_cards/{private_sphere}', who='admin', json=CARD)[0] == 201
+    status, cards = signed_out(app, f'/api/value_cards/{private_sphere}')
+    assert status == 200 and [c['title'] for c in cards] == [CARD['title']]
+    assert api.patch(f'/api/spheres/{private_sphere}', who='admin', json={'link_policy': 'members'})[0] == 200
     assert signed_out(app, f'/api/value_cards/{private_sphere}')[0] == 401
     assert api.post(f'/api/spheres/{private_sphere}/governance', who='admin', json={'is_public': True})[0] == 200
     status, cards = signed_out(app, f'/api/value_cards/{private_sphere}')

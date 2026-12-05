@@ -19,6 +19,9 @@ SKIP = ('/api/email/unsubscribe/<token>',)              # acts on a token
 @pytest.fixture
 def inside(db, people):
     ada, ben, sphere = people['ada'], people['ben'], str(people['sphere'])
+    # Kept for its members: a direct link shows outsiders nothing of it either
+    # (test_api_links covers what a link does show).
+    assert ada.patch(f'/api/spheres/{sphere}', {'link_policy': 'members'})[0] == 200
     status, made = ada.post('/api/openings', {'type': 'offer', 'title': f'{WORD} ladder', 'description': f'{WORD} tall',
                                               'sphere_id': sphere})
     assert status == 201, made
@@ -87,6 +90,32 @@ def test_outsiders_get_nothing_from_inside_by_any_route(app, inside):
     assert not broke, sorted(set(broke))
     # The sweep does reach what's inside: someone in there sees it by many routes.
     assert len(insiders_saw) >= 8, sorted(insiders_saw)
+
+
+def test_a_link_shows_outsiders_only_what_the_opening_is(app, inside):
+    """With the sphere's links open (the default), the opening's own words reach
+    outsiders - nothing else from inside: not who posted or took it, not the
+    thanks, the event, the notice, a message, an address or a point."""
+    ada, ben, cy = inside['ada'], inside['ben'], inside['cy']
+    assert ada.patch(f'/api/spheres/{inside["sphere"]}', {'link_policy': 'anyone'})[0] == 200
+    visitor = app.test_client()
+    secrets = [f'{WORD} thanks', f'{WORD} supper', f'{WORD} bins', WHISPER, ada.email, ben.email, '40.1234',
+               '20.6543', 'pbkdf2:', 'scrypt:', ada.headers['Authorization'].split()[1]]
+    leaks, broke, shown = [], [], set()
+    for rule, address in addresses(app, inside['ids']):
+        for who, response in (('outsider', cy.client.get(address, headers=cy.headers)),
+                              ('visitor', visitor.get(address))):
+            if response.status_code >= 500:
+                broke.append((who, rule, response.status_code))
+            text = response.get_data(as_text=False).lower()
+            for secret in secrets + (['test ada', 'test ben', str(ada.id), str(ben.id)] if who == 'visitor' else []):
+                if secret.lower().encode() in text:
+                    leaks.append((who, rule, secret if WORD in secret or secret.startswith('test') else 'private'))
+            if f'{WORD} ladder'.encode() in text:
+                shown.add((who, rule))
+    assert not leaks, sorted(set(leaks))
+    assert not broke, sorted(set(broke))
+    assert ('visitor', '/api/openings/<service_id>') in shown and ('outsider', '/api/openings/<service_id>') in shown
 
 
 def test_administrators_get_no_point_and_no_private_message(app, api, inside):

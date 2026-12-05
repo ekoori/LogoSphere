@@ -47,6 +47,7 @@ export default function EntityManagement({ kind }) {
     const [phase, setPhase] = useState('ongoing');
     const [isSandbox, setIsSandbox] = useState(false);
     const [isPublic, setIsPublic] = useState(false);
+    const [linkPolicy, setLinkPolicy] = useState('anyone');
     const [saving, setSaving] = useState(false);
     const [note, setNote] = useState(null);
     const [imgVersion, setImgVersion] = useState(0);
@@ -63,6 +64,7 @@ export default function EntityManagement({ kind }) {
         setPhase(entity.phase || 'ongoing');
         setIsSandbox(!!entity.is_sandbox);
         setIsPublic(!!entity.is_public);
+        setLinkPolicy(entity.link_policy || 'anyone');
     }, [entity]);
 
     if (isLoading) return <div className="ep-loading">Loading…</div>;
@@ -96,6 +98,7 @@ export default function EntityManagement({ kind }) {
             if (kind === 'alliance' && pmPolicy !== (entity.pm_policy || 'single-pm')) body.pm_policy = pmPolicy;
             if (kind === 'alliance' && confirmPolicy !== (entity.confirm_policy || 'board')) body.confirm_policy = confirmPolicy;
             if (kind === 'project' && phase !== (entity.phase || 'ongoing')) body.phase = phase;
+            if (kind === 'sphere' && linkPolicy !== (entity.link_policy || 'anyone')) body.link_policy = linkPolicy;
             if (Object.keys(body).length) await api.patch(`/api/${path}/${eid}`, body);
             if (kind === 'sphere') {
                 const gov = { is_public: isPublic };
@@ -233,6 +236,21 @@ export default function EntityManagement({ kind }) {
                                         projects, alliances and openings.
                                     </p>
                                 </div>
+                                <div className="form-group">
+                                    <label htmlFor="link-policy">Who a link opens for</label>
+                                    <select id="link-policy" value={linkPolicy} disabled={entity.is_demo}
+                                            onChange={(e) => setLinkPolicy(e.target.value)}>
+                                        <option value="anyone">Anyone with the link</option>
+                                        <option value="members">Members only</option>
+                                    </select>
+                                </div>
+                                <p className="management-section-sub">
+                                        {entity.is_demo
+                                            ? 'Everything in a demo sphere opens for anyone: its members are AI personas.'
+                                            : <>A link to this sphere or to one of its openings, alliances or projects — shared in a
+                                                post or a message — shows anyone what it is, with its picture: never who is in it.
+                                                Choose <em>Members only</em> to keep all of it for this sphere&rsquo;s members.</>}
+                                </p>
                                 {!simple && <div className="form-group management-toggle">
                                     <label style={{ opacity: isPlatformAdmin ? 1 : 0.55 }}>
                                         <input type="checkbox" checked={isSandbox} disabled={!isPlatformAdmin} onChange={(e) => setIsSandbox(e.target.checked)} />

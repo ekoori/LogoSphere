@@ -49,6 +49,7 @@ import Donate from './pages/Donate';
 import Privacy from './pages/Privacy';
 import TOS from './pages/TOS';
 import ChildSafety from './pages/ChildSafety';
+import { useRouteTitle } from './utils/useDocumentTitle';
 
 // Component Imports
 import UserRegistration from './components/UserRegistration';
@@ -82,6 +83,7 @@ function ProtectedRoute({ children }) {
 }
 
 function AppContent() {
+  useRouteTitle();
   return (
     <div className="app-container">
       <Header className='header'/>
@@ -115,21 +117,23 @@ function AppContent() {
         {/* Public: a sphere flagged "public activity" is viewable without an
             account; EntityPage itself gates private spheres. */}
         <Route path="/sphere" element={<ErrorBoundary><EntityPage kind="sphere"/></ErrorBoundary>} />
-        <Route path="/alliance" element={<ErrorBoundary><ProtectedRoute><EntityPage kind="alliance"/></ProtectedRoute></ErrorBoundary>} />
-        <Route path="/project" element={<ErrorBoundary><ProtectedRoute><EntityPage kind="project"/></ProtectedRoute></ErrorBoundary>} />
+        {/* Direct links open signed out too, showing what a link shows (server: app/utils/links.py). */}
+        <Route path="/alliance" element={<ErrorBoundary><EntityPage kind="alliance"/></ErrorBoundary>} />
+        <Route path="/project" element={<ErrorBoundary><EntityPage kind="project"/></ErrorBoundary>} />
         <Route path="/sphere-management" element={<ErrorBoundary><ProtectedRoute><EntityManagement kind="sphere"/></ProtectedRoute></ErrorBoundary>} />
         <Route path="/alliance-management" element={<ErrorBoundary><ProtectedRoute><EntityManagement kind="alliance"/></ProtectedRoute></ErrorBoundary>} />
         <Route path="/project-management" element={<ErrorBoundary><ProtectedRoute><EntityManagement kind="project"/></ProtectedRoute></ErrorBoundary>} />
         <Route path="/openings" element={<ErrorBoundary><ProtectedRoute><OpeningsPage/></ProtectedRoute></ErrorBoundary>} />
         <Route path="/exchange" element={<ErrorBoundary><ProtectedRoute><ExchangePage/></ProtectedRoute></ErrorBoundary>} />
-        <Route path="/opening" element={<ErrorBoundary><ProtectedRoute><OpeningPage/></ProtectedRoute></ErrorBoundary>} />
+        <Route path="/opening" element={<ErrorBoundary><OpeningPage/></ErrorBoundary>} />
         <Route path="/messages" element={<ErrorBoundary><ProtectedRoute><MessagesPage/></ProtectedRoute></ErrorBoundary>} />
         <Route path="/events" element={<ErrorBoundary><ProtectedRoute><EventsPage/></ProtectedRoute></ErrorBoundary>} />
         <Route path="/event" element={<ErrorBoundary><ProtectedRoute><EventPage/></ProtectedRoute></ErrorBoundary>} />
         <Route path="/document" element={<ErrorBoundary><ProtectedRoute><DocumentPage/></ProtectedRoute></ErrorBoundary>} />
         <Route path="/event-edit" element={<ErrorBoundary><ProtectedRoute><EventEditPage/></ProtectedRoute></ErrorBoundary>} />
         <Route path="/nearby" element={<ErrorBoundary><ProtectedRoute><NearbyPage/></ProtectedRoute></ErrorBoundary>} />
-        <Route path="/user" element={<ErrorBoundary><ProtectedRoute><UserPage/></ProtectedRoute></ErrorBoundary>} />
+        {/* Signed out, only an AI persona's profile opens; the page asks anyone else to sign in. */}
+        <Route path="/user" element={<ErrorBoundary><UserPage/></ErrorBoundary>} />
         <Route path="/admin" element={<ErrorBoundary><ProtectedRoute><AdminPage/></ProtectedRoute></ErrorBoundary>} />
         <Route path="/search" element={<ErrorBoundary><ProtectedRoute><SearchPage/></ProtectedRoute></ErrorBoundary>} />
         <Route path="/contribute" element={<Contribute/>}/>

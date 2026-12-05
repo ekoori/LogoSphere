@@ -23,6 +23,8 @@ import MessageRespondents from '../components/MessageRespondents';
 import { ReportButton } from '../components/Safety';
 import { messagesHref } from '../utils/thread';
 import { ShareOpening } from '../components/Sharing';
+import { OutsideNote, SignInToSee } from '../components/OutsideNote';
+import { useDocumentTitle } from '../utils/useDocumentTitle';
 import { inSphere } from '../utils/sharing';
 import { kindBadge } from '../utils/kinds';
 import { KindPicker, TimeCommitment, TimeLine } from '../components/KindFields';
@@ -42,7 +44,7 @@ const TYPE_PILL  = { offer: 'pill-clay', need: 'pill-honey' };
 function OpeningPage() {
     const [searchParams] = useSearchParams();
     const openingId = searchParams.get('id');
-    const { userId } = useLogin();
+    const { userId, authChecked } = useLogin();
     const simple = useSimple();
     const navigate = useNavigate();
 
@@ -84,7 +86,8 @@ function OpeningPage() {
             setLikedBy(mapped.likedBy || []);
         } catch (e) {
             setFetchError(
-                e.response?.status === 404 ? 'Opening not found.'
+                e.response?.status === 401 ? 'signin'
+                : e.response?.status === 404 ? 'Opening not found.'
                     : e.response?.status === 403 ? 'Join this sphere to view this opening.'
                         : 'Could not load opening. Please try again.'
             );
@@ -93,7 +96,9 @@ function OpeningPage() {
         }
     }, [openingId]);
 
-    useEffect(() => { fetchService(); }, [fetchService]);
+    // Again once the session check answers: someone signed in sees more than a visitor.
+    useEffect(() => { fetchService(); }, [fetchService, userId]);
+    useDocumentTitle(service?.title);
 
     const handleLike = async () => {
         const prevLiked = liked, prevLikes = likes;
@@ -258,7 +263,8 @@ function OpeningPage() {
         }
     };
 
-    if (loading) return <div className="xc-loading">Loading opening…</div>;
+    if (loading || !authChecked) return <div className="xc-loading">Loading opening…</div>;
+    if (fetchError === 'signin') return <SignInToSee what="This opening is for its sphere's members." />;
     if (fetchError || !service) return <div className="xc-error-state">{fetchError || 'Opening not found.'}</div>;
 
     const isPerpetual = service.cadence === 'perpetual';
@@ -269,7 +275,8 @@ function OpeningPage() {
     const canManage = service.canManage || isOwnOpening;
     const isCancelled = service.status === 'Cancelled';
     const lockedToOther = service.status === 'Accepted' && !isPerpetual && !service.myAcceptance;
-    const canAccept = userId && !isOwnOpening && !service.myAcceptance && !lockedToOther
+    const outside = service.outside;
+    const canAccept = userId && !outside && !isOwnOpening && !service.myAcceptance && !lockedToOther
         && !isCancelled && service.status !== 'Completed';
     // What it asks that you haven't ticked yet, once you accepted (it may have asked for more since).
     const toTick = allToTick(service.requirements, service.checklist);
@@ -487,7 +494,11 @@ function OpeningPage() {
                     <div className="xc-sidebar-card">
                         <p className="xc-sidebar-heading">Actions</p>
                         {actionError && <p className="xc-edit-err">{actionError}</p>}
-                        <LikeTimestamp likedByCurrentUser={liked} likesCount={likes} likedBy={likedBy} time="" onLike={handleLike} canLike={!isOwnOpening} />
+                        {outside && (
+                            <OutsideNote noun={service.type === 'need' ? 'need' : 'offer'} signedIn={!!userId}
+                                         sphere={sphere} isDemo={service.isDemo} compact />
+                        )}
+                        <LikeTimestamp likedByCurrentUser={liked} likesCount={likes} likedBy={likedBy} time="" onLike={handleLike} canLike={!isOwnOpening && !outside} />
                         {canAccept && !simple && acceptAsOptions.length > 0 && (
                             <label className="service-accept-as" style={{ marginTop: '0.8em' }}>
                                 <span className="service-accept-as-label">Accept as</span>
@@ -596,7 +607,7 @@ function OpeningPage() {
                         onSaved={fetchService}
                     />
 
-                    <div className="xc-sidebar-card">
+                    {!(outside && !service.providerId) && <div className="xc-sidebar-card">
                         <p className="xc-sidebar-heading">{service.type === 'need' ? 'Requested by' : 'Provided by'}</p>
                         <div className="xc-participants-list">
                             <div className="xc-participant">
@@ -616,7 +627,7 @@ function OpeningPage() {
                                 )}
                             </div>
                         </div>
-                    </div>
+                    </div>}
 
                     <div className="xc-sidebar-card">
                         <p className="xc-sidebar-heading">Details</p>

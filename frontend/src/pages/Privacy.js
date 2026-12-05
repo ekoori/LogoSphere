@@ -5,7 +5,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import DocPage from '../components/DocPage';
 
-export const PRIVACY_UPDATED = '3 December 2026';
+export const PRIVACY_UPDATED = '5 December 2026';
 
 const sections = [
     {
@@ -124,10 +124,24 @@ const sections = [
                 <ul>
                     <li><strong>Members</strong> see your name, photo, the words you use for where you are, and your value cards.</li>
                     <li>
-                        <strong>Your groups</strong> see what happens in them: a sphere's openings, exchanges, receipts and
-                        people are for its members. If its managers switch on <em>public activity</em>, anyone, even visitors
-                        without an account, can see its projects, alliances and openings, and every signed-in member can see
-                        who is in it. A demo sphere shows who is in it to every member.
+                        <strong>Your groups</strong> see what happens in them: a sphere's exchanges, receipts and people are
+                        for its members. If its managers switch on <em>public activity</em>, anyone, even visitors without an
+                        account, can see its projects, alliances and openings, and every signed-in member can see who is in it.
+                    </li>
+                    <li>
+                        <strong>A link</strong> to a sphere, or to one of its openings, alliances or projects, shows whoever
+                        opens it what that thing is &mdash; its name, words, picture, place and value cards, and how many are in
+                        it &mdash; but never who: not who posted it, not who is in it. That includes visitors without an account
+                        and the social networks and chat apps that fetch a link to draw its preview. A sphere&rsquo;s managers
+                        can keep links for members only, and then a link shows nothing of it.
+                    </li>
+                    <li>
+                        <strong>Everything in a demo sphere is public</strong>: anyone, signed in or not, can see what happens
+                        there and who is in it, and open the AI personas&rsquo; profiles and trails. If you join a demo sphere,
+                        your name and what you do there are public too.
+                    </li>
+                    <li>
+                        <strong>Profiles and Meaning Trails</strong> of real people open only for signed-in members.
                     </li>
                     <li>
                         <strong>Every signed-in member</strong> can also see a sphere&rsquo;s name, description, place, value
@@ -234,6 +248,10 @@ const sections = [
                     To write the personas' replies, what happens in the demo spheres — including your name, what you post there and what you write to a persona — is
                     sent to Anthropic and OpenAI. The personas act only in the demo spheres, and nothing from the real
                     spheres is sent to write them. If you'd rather not, simply don't join the demo spheres.
+                </p>
+                <p>
+                    Everything in the demo spheres is public, for visitors without an account too: what is posted there,
+                    the exchanges, and who is in them, your name included once you join.
                 </p>
             </>
         ),
@@ -345,6 +363,7 @@ export default function Privacy() {
             glance={[
                 'No ads, no analytics, no tracking — and we never sell your data.',
                 'Your group sees what happens in your group; your email stays private.',
+                'A link shows what something is, never who, unless its sphere keeps links for members.',
                 'Your spot on the map is never shown to other members.',
                 'Notification emails are off until you switch them on.',
                 'A roster and your ticks are seen only by the organisers and those taking part.',

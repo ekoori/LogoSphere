@@ -20,8 +20,9 @@ function perspective(trail, row, viewerId) {
 }
 
 export default function TrailView({ trailId, empty }) {
-    const { userId } = useLogin();
-    const { data, isLoading, error, refetch } = useTrail(trailId, { enabled: !!userId });
+    const { userId, authChecked } = useLogin();
+    // Signed out, the pages show a trail only where it opens: in a demo sphere, or an AI persona's.
+    const { data, isLoading, error, refetch } = useTrail(trailId, { enabled: authChecked });
 
     if (isLoading) return <p className="empty-state">Loading the Meaning Trail…</p>;
     if (!data) {

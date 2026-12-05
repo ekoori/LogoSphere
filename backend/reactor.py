@@ -8,10 +8,11 @@ fall back to gevent, which has to monkey-patch the standard library before the
 driver loads. The gevent reactor is deprecated in the driver, and reading large
 blobs through it stalled connections in production - so it is only a fallback.
 """
-import importlib.util
-
 try:
-    HAVE_LIBEV = importlib.util.find_spec('cassandra.io.libevwrapper') is not None
+    # Loading it, not only finding it: Windows wheels ship the extension
+    # without the libev DLL it needs ("DLL load failed").
+    import cassandra.io.libevwrapper  # noqa: F401
+    HAVE_LIBEV = True
 except ImportError:
     HAVE_LIBEV = False
 

@@ -7,6 +7,9 @@
 #   project   read: its sphere         write: its sphere        owner: its managers
 #   exchange  read: who can see it     write: sphere + parties  owner: both sides
 #
+# Signed out, nobody reads one - except what is in a demo sphere and an AI
+# persona's, which anyone may (app/utils/links.py).
+#
 # "Anyone can acknowledge anywhere, except in spheres they aren't in": so the
 # platform-admin override reads and moderates, but doesn't write or highlight.
 from app.db import session
@@ -17,6 +20,7 @@ from app.models.project import Project
 from app.models.spheres import Sphere
 from app.utils import timeline
 from app.utils.access import as_uuid, exchange_sphere
+from app.utils.demo import is_agent
 from app.utils.permissions import can_manage_entity, get_entity_info
 
 
@@ -57,7 +61,13 @@ class Trail:
 
     def readable(self, sight):
         if sight.id is None:
-            return False
+            # Signed out: only what's in a demo sphere, and an AI persona's
+            # trail (sight.sphere is true for anyone in a demo sphere).
+            if self.kind == 'user':
+                return is_agent(self.id)
+            if self.kind == 'exchange':
+                return sight.exchange(self.subject)
+            return sight.sphere(self.sphere_id)
         if self.kind == 'user':
             return True
         if self.kind == 'exchange':
