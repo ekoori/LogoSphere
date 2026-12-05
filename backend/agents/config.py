@@ -22,7 +22,7 @@ API = os.environ.get('AGENTS_API', 'http://127.0.0.1:5000').rstrip('/')
 POLL_SECONDS = _int('AGENTS_POLL_SECONDS', 30)
 
 TEXT_MODEL = os.environ.get('AGENTS_TEXT_MODEL', 'claude-opus-5-5')
-IMAGE_MODEL = os.environ.get('AGENTS_IMAGE_MODEL', 'gpt-image-1-mini')
+IMAGE_MODEL = os.environ.get('AGENTS_IMAGE_MODEL', 'gpt-image-2')     # gpt-image-1-mini is gone
 
 # Cost guards.
 DAILY_CLAUDE_CALLS = _int('AGENTS_DAILY_CLAUDE_CALLS', 150)

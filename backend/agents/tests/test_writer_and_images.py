@@ -103,10 +103,10 @@ def test_the_illustrator_asks_for_no_people_and_no_text():
         return SimpleNamespace(data=[SimpleNamespace(b64_json=base64.b64encode(_png(1536, 1024)).decode())])
 
     client = SimpleNamespace(images=SimpleNamespace(generate=generate))
-    data = Illustrator(client=client, model='gpt-image-1-mini').banner('Loppers to lend')
+    data = Illustrator(client=client, model='gpt-image-2').banner('Loppers to lend')
     assert data[:3] == b'\xff\xd8\xff'                       # a JPEG
     c = calls[0]
-    assert c['model'] == 'gpt-image-1-mini' and c['quality'] == 'low'
+    assert c['model'] == 'gpt-image-2' and c['quality'] == 'low'
     assert 'No people' in c['prompt'] and 'No text' in c['prompt'] and 'Loppers to lend' in c['prompt']
 
 

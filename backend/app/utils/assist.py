@@ -56,7 +56,7 @@ DAILY = {
 AT_ONCE = {CARDS: threading.BoundedSemaphore(3), PICTURES: threading.BoundedSemaphore(2)}
 
 TEXT_MODEL = os.environ.get('AI_TEXT_MODEL', 'claude-opus-5-5')
-PICTURE_MODEL = os.environ.get('AI_IMAGE_MODEL', 'gpt-image-1-mini')
+PICTURE_MODEL = os.environ.get('AI_IMAGE_MODEL', 'gpt-image-2')      # gpt-image-1-mini is gone
 TEXT_TIMEOUT = 40.0         # nginx gives up at 60
 PICTURE_TIMEOUT = 50.0
 
