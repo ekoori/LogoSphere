@@ -14,3 +14,30 @@
 .lt-text a:hover {
     color: var(--terracotta);
 }
+
+/* MoreText: cut to a few lines until "more…" opens it. */
+.mt-wrap { min-width: 0; }
+.mt-text { margin: 0; }
+
+.mt-text.is-cut {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.mt-toggle {
+    background: none;
+    border: 0;
+    padding: 0;
+    margin-top: 0.25em;
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--moss);
+    cursor: pointer;
+}
+
+.mt-toggle:hover {
+    color: var(--terracotta);
+    text-decoration: underline;
+}

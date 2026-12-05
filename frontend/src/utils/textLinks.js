@@ -28,3 +28,13 @@ export function splitLinks(text) {
     if (at < s.length) pieces.push(s.slice(at));
     return pieces;
 }
+
+// A long description's first paragraph, and what follows the first blank
+// line (null when there's nothing more): a banner shows the lead, the page
+// the rest.
+export function splitLead(text) {
+    const s = (text || '').trim();
+    const gap = s.match(/\r?\n[ \t]*\r?\n/);
+    if (!gap) return { lead: s, rest: null };
+    return { lead: s.slice(0, gap.index).trim(), rest: s.slice(gap.index).trim() || null };
+}

@@ -14,6 +14,8 @@ import { usePermissions } from '../utils/usePermissions';
 import TabSelector from '../components/TabSelector';
 import EntityValueGraph from '../components/EntityValueGraph';
 import EntityBanner from '../components/EntityBanner';
+import LinkedText from '../components/LinkedText';
+import { splitLead } from '../utils/textLinks';
 import { MoreInAdvanced } from '../components/UiMode';
 import MembersList from '../components/MembersList';
 import { GroupTicks, ManageChecklists } from '../components/Checklists';
@@ -138,7 +140,7 @@ export default function EntityManagement({ kind }) {
                           isAi={!!entity.image_is_ai} aiSubject={{ title: entity.name, description: entity.description || '' }}>
                 <span className="ep-eyebrow">{NOUN[kind]} Management</span>
                 <h1 className="ep-title">{entity.name}</h1>
-                {entity.description && <p className="ep-description">{entity.description}</p>}
+                <LinkedText className="ep-description" text={splitLead(entity.description).lead} />
             </EntityBanner>
         </div>
         <div className="container">

@@ -19,6 +19,7 @@ import { inSphere } from '../utils/sharing';
 import { kindBadge } from '../utils/kinds';
 import { TimeLine } from './KindFields';
 import { messagesHref } from '../utils/thread';
+import MoreText from './MoreText';
 import '../styles/Openings.css';
 import '../styles/Sharing.css';
 
@@ -249,7 +250,7 @@ function ServiceCard({
                         onClick={(e) => e.stopPropagation()}
                     />
                 )}
-                <p className="description">{description}</p>
+                <MoreText className="description" text={description} />
             </div>
 
             <StatusProgression steps={steps} currentIndex={idx} cancelled={cancelled} />

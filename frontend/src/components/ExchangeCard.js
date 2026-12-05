@@ -19,6 +19,7 @@ import Avatar from './Avatar';
 import { useEntityIndex } from '../utils/useEntityIndex';
 import { showsPersonaTag } from '../utils/exchangeRules';
 import { hoursGiven } from '../utils/effort';
+import MoreText from './MoreText';
 import '../styles/MeaningTrail.css';
 import '../styles/ValueCardChip.css';
 
@@ -272,7 +273,7 @@ function ExchangeCard({
                                     onError={() => setImg(null)}
                                 />
                             )}
-                            <p className="description">{description}</p>
+                            <MoreText className="description" text={description} />
                         </div>
                     )}
 

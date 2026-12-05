@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { splitLinks } from './textLinks';
+import { splitLead, splitLinks } from './textLinks';
 
 describe('splitLinks', () => {
     it('leaves text without addresses alone', () => {
@@ -42,5 +42,19 @@ describe('splitLinks', () => {
         expect(splitLinks('https:// nothing')).toEqual(['https:// nothing']);
         expect(splitLinks('http://localhost')).toEqual(['http://localhost']);
         expect(splitLinks('javascript:alert(1)')).toEqual(['javascript:alert(1)']);
+    });
+});
+
+describe('splitLead', () => {
+    it('keeps a one-paragraph description whole', () => {
+        expect(splitLead('Fixing bikes.\nEvery Saturday.')).toEqual({ lead: 'Fixing bikes.\nEvery Saturday.', rest: null });
+        expect(splitLead('  This is it  ')).toEqual({ lead: 'This is it', rest: null });
+        expect(splitLead(null)).toEqual({ lead: '', rest: null });
+    });
+
+    it('splits at the first blank line', () => {
+        expect(splitLead('We grow food.\n\nHow to help:\n1. Come\n\nMore later.')).toEqual(
+            { lead: 'We grow food.', rest: 'How to help:\n1. Come\n\nMore later.' });
+        expect(splitLead('Lead.\r\n \t\r\nRest.')).toEqual({ lead: 'Lead.', rest: 'Rest.' });
     });
 });

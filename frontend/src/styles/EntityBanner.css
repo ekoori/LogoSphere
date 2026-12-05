@@ -100,6 +100,15 @@
     color: rgba(247, 244, 232, 0.92);
     text-shadow: 0 1px 6px rgba(0, 0, 0, 0.3);
 }
+/* A link in it reads light on the picture, like the "Led by" link. */
+.ep-banner-content .ep-description a {
+    color: #fdfaf2;
+    text-decoration-color: rgba(247, 244, 232, 0.55);
+}
+.ep-banner-content .ep-description a:hover {
+    color: #fdfaf2;
+    text-decoration-color: #fdfaf2;
+}
 
 .ep-banner-content .ep-sphere-chip,
 .ep-banner-content .ep-location-chip {

@@ -16,6 +16,7 @@ import '../styles/EntityCard.css';
 import '../styles/ValueCardChip.css';
 import { DemoTag } from './DemoTags';
 import { WhereLine } from './WhereLine';
+import { splitLead } from '../utils/textLinks';
 
 const MANAGE_ROLES = { sphere: ['admin'], alliance: ['admin', 'steward'], project: ['manager', 'steward'] };
 const ROLE_LABEL = {
@@ -129,7 +130,7 @@ export default function EntityCard({ kind, entity, onJoin }) {
             </div>
 
             <div className="entity-card-body">
-                <p className="entity-card-description">{entity.description}</p>
+                <p className="entity-card-description">{splitLead(entity.description).lead}</p>
             </div>
 
             {projects.length > 0 && (

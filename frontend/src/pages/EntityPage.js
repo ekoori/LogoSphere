@@ -38,6 +38,8 @@ import { InviteLink } from '../components/Invitations';
 import { OutsideNote, SignInToSee } from '../components/OutsideNote';
 import { useDocumentTitle } from '../utils/useDocumentTitle';
 import ShareLink from '../components/ShareLink';
+import LinkedText from '../components/LinkedText';
+import { splitLead } from '../utils/textLinks';
 import '../styles/EntityPage.css';
 import '../styles/ValueCardChip.css';
 
@@ -129,6 +131,8 @@ export default function EntityPage({ kind }) {
             || (kind === 'project' && s.project_name === entity.name)
         ).map(mapService);
 
+    // The banner shows a description's first paragraph; the rest reads below it.
+    const about = splitLead(entity.description);
     const members = entity.members || [];
     const memberCount = entity.member_count ?? members.length;
     const isClosed = kind === 'project' && entity.phase === 'closed';
@@ -211,7 +215,7 @@ export default function EntityPage({ kind }) {
                 ) : entity.owner_name && (
                     <p className="ep-lead-alliance">by <Link to={entity.owner_id ? `/user?id=${entity.owner_id}` : '/user'} className="ep-alliance-link">{entity.owner_name}</Link></p>
                 ))}
-                <p className="ep-description">{entity.description}</p>
+                <LinkedText className="ep-description" text={about.lead} />
                 {!perms.isMember && userId && !entity.outside && (
                     <button className="btn btn-accent" onClick={handleJoin} disabled={joining} style={{ marginTop: '0.6rem' }}>
                         {joining ? 'Joining…' : `+ Join this ${NOUN[kind]}`}
@@ -239,6 +243,12 @@ export default function EntityPage({ kind }) {
                         famous names playing everyday neighbours. Try anything; nothing here is real.
                     </div>
                 </div>
+            )}
+
+            {about.rest && (
+                <section className="ep-about" aria-label="About">
+                    <LinkedText className="ep-about-text" text={about.rest} />
+                </section>
             )}
 
             <ExactSpot key={eid} point={entity.point} />

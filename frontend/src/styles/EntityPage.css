@@ -170,6 +170,18 @@
     margin: 0 0 1.2rem;
 }
 
+/* The rest of a long description, under the banner that shows its lead. */
+.ep-about {
+    max-width: 46rem;
+    margin: 0 0 2.4rem;
+}
+.ep-about-text {
+    font-size: 1.05rem;
+    line-height: 1.7;
+    color: var(--ink);
+    margin: 0;
+}
+
 .ep-tags {
     display: flex;
     flex-wrap: wrap;
