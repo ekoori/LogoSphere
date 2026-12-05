@@ -124,6 +124,13 @@
     color: var(--moss-deep);
     border: 1px solid var(--leaf);
 }
+/* On an opening's banner: light on dark, like the chips beside it (Sharing.css .loan-badge),
+   or the pale green disappears into the photo in either theme. */
+.ep-banner-content .cadence-badge {
+    color: #fdfaf2;
+    background: rgba(0, 0, 0, 0.45);
+    border-color: rgba(247, 244, 232, 0.6);
+}
 .accepted-by-note {
     font-size: 0.78rem;
     color: var(--ink-faint);
