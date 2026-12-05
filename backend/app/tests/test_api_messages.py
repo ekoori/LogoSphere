@@ -253,7 +253,7 @@ def test_reporting_what_ai_help_gave(api, people):
     assert [(r['item_id'], r['excerpt'], r['subject'], r['removable']) for r in mine] == [('value_card', said, None, False)]
 
 
-def test_the_problem_flag_files_a_report_signed_in_or_out(api, people):
+def test_the_problem_flag_files_a_report_signed_in_or_out(api, people, db):
     ada = people['ada']
     said = {'category': 'Confusing', 'note': 'The map never loads',
             'context': {'screen': 'NearbyRoute', 'app': 'LogoSphere 0.4.0 (400)'}}
@@ -265,6 +265,7 @@ def test_the_problem_flag_files_a_report_signed_in_or_out(api, people):
     assert mine['reporter']['id'] == str(ada.id) and mine['item_id'] == 'Confusing' and mine['subject'] is None
     assert 'screen: NearbyRoute' in mine['excerpt'] and mine['removable'] is False
     anon = next(r for r in rows if r['note'] == 'Signed out')
+    db.execute('DELETE FROM reports WHERE report_id = %s', [uuid.UUID(anon['id'])])   # no reporter to clean up after
     assert anon['reporter'] is None and anon['item_id'] == 'Other'
 
 

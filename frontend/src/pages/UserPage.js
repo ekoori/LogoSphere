@@ -26,6 +26,7 @@ import { messagesHref } from '../utils/thread';
 import { BothKnow } from '../components/Following';
 import { SignInToSee } from '../components/OutsideNote';
 import { useDocumentTitle } from '../utils/useDocumentTitle';
+import ShareLink from '../components/ShareLink';
 
 function UserPage() {
     const { userId: viewerId, authChecked } = useLogin();
@@ -129,6 +130,7 @@ function UserPage() {
                     {viewerId && !isOwnPage && (user.can_message || user.is_agent) && (
                         <Link className="msg-link" to={messagesHref(id)}>Message</Link>
                     )}
+                    <ShareLink path={`/user?id=${user.user_id}`} title={fullName} className="user-share" />
                     {viewerId && !isOwnPage && (
                         <div className="safe-profile">
                             <BlockButton personId={id} blocked={!!user.blocked} onChanged={fetchAll} />

@@ -61,6 +61,8 @@ import com.krbavcic.logosphere.ui.LocalAppContainer
 import com.krbavcic.logosphere.ui.LocalNavigator
 import com.krbavcic.logosphere.ui.common.Avatar
 import com.krbavcic.logosphere.ui.common.BackTopBar
+import com.krbavcic.logosphere.ui.common.ShareAction
+import com.krbavcic.logosphere.core.logic.Links
 import com.krbavcic.logosphere.ui.common.Banner
 import com.krbavcic.logosphere.ui.common.BrandCard
 import com.krbavcic.logosphere.ui.common.Choice
@@ -302,7 +304,9 @@ fun OpeningScreen(id: String) {
         // The title is the banner's; the bar names what this is.
         topBar = {
             val opening = (state as? com.krbavcic.logosphere.ui.Load.Ready)?.value?.opening
-            BackTopBar(opening?.let { if (it.isOffer) "Offer" else "Need" } ?: "Opening", navigator::back)
+            BackTopBar(opening?.let { if (it.isOffer) "Offer" else "Need" } ?: "Opening", navigator::back) {
+                opening?.takeIf { it.status != "Cancelled" }?.let { ShareAction(Links.openingPath(it.id), it.title) }
+            }
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
@@ -358,7 +362,13 @@ private fun OpeningContent(data: OpeningData, vm: OpeningViewModel, busy: Boolea
         item(key = "who") {
             Column(Modifier.padding(horizontal = ScreenPadding), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val personId = opening.actingUserId ?: opening.providerId
-                Row(
+                // Opened from outside its sphere (a link): what it is, not who posted it.
+                if (opening.outside && personId == null) {
+                    MetaText(
+                        "This opening is in ${opening.sphereName ?: "another sphere"}. Join that sphere to see who posted it and to respond.",
+                        maxLines = 3,
+                    )
+                } else Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.clickable(enabled = personId != null) { personId?.let(navigator::person) },
                 ) {

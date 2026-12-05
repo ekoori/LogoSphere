@@ -51,6 +51,11 @@ sealed interface AppLink {
  * screen for — or one that names an entity only by `?name=` — opens on the web instead.
  */
 object Links {
+    /** The web addresses a share names: the server gives each its own link preview. [parse] reads them back. */
+    fun openingPath(id: String) = "/opening?id=$id"
+    fun communityPath(kind: CommunityKind, id: String) = "/${kind.name.lowercase()}?id=$id"
+    fun personPath(id: String) = "/user?id=$id"
+
     fun parse(link: String?): AppLink? {
         val text = link?.trim().orEmpty()
         if (text.isEmpty()) return null

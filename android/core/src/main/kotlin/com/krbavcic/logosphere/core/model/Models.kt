@@ -224,6 +224,8 @@ data class Opening(
     /** From a demo sphere, where the members are AI personas. */
     @SerialName("is_demo") val isDemo: Boolean = false,
     @SerialName("provider_is_agent") val providerIsAgent: Boolean = false,
+    /** Seen from outside its sphere, as a direct link shows it: what it is, not who posted it. */
+    val outside: Boolean = false,
     /** Where, in words. */
     val location: String? = null,
     /** From the viewer's own place, to it or else to its sphere. */
@@ -503,6 +505,8 @@ data class Community(
     @SerialName("is_public") val isPublic: Boolean = false,
     /** A demo sphere, or a group inside one: its members are AI personas. */
     @SerialName("is_demo") val isDemo: Boolean = false,
+    /** Seen from outside its sphere, as a direct link shows it: what it is, not who is in it. */
+    val outside: Boolean = false,
     @SerialName("join_policy") val joinPolicy: String? = null,
     @SerialName("decision_policy") val decisionPolicy: String? = null,
     /** Alliance: who manages its projects (single-pm, board). */

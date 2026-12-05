@@ -193,7 +193,8 @@ def test_platform_admin_can_accept_someone_elses_opening(api, keep_rows):
     on EVERY opening, because the manage-anything override was also used to
     decide who the provider is."""
     _, items = api.get('/api/openings', who='admin')
-    theirs = next(o for o in items if o['cadence'] == 'perpetual')
+    # One with nothing to tick first (the demo's Help openings may ask for some).
+    theirs = next(o for o in items if o['cadence'] == 'perpetual' and not o.get('requirements'))
     assert theirs['is_provider'] is False and theirs['can_manage'] is True
     _, mine = api.get(f'/api/openings/{OPENING}', who='joe')       # a provider's own
     assert mine['is_provider'] is True and mine['can_manage'] is True

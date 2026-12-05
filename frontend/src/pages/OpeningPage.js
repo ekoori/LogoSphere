@@ -26,6 +26,7 @@ import { ShareOpening } from '../components/Sharing';
 import { OutsideNote, SignInToSee } from '../components/OutsideNote';
 import { useDocumentTitle } from '../utils/useDocumentTitle';
 import { inSphere } from '../utils/sharing';
+import ShareLink from '../components/ShareLink';
 import { kindBadge } from '../utils/kinds';
 import { KindPicker, TimeCommitment, TimeLine } from '../components/KindFields';
 import { RequirementsField, RequirementsList, TickList, TicksShown } from '../components/Requirements';
@@ -334,6 +335,7 @@ function OpeningPage() {
                     )}
                     <h1 className="xc-page-title">{service.title}</h1>
                     {isCancelled && <span className="pill pill-clay">Withdrawn</span>}
+                    {!isCancelled && <ShareLink path={`/opening?id=${openingId}`} title={service.title} onBanner />}
                 </div>
 
                 <div className="xc-page-meta">

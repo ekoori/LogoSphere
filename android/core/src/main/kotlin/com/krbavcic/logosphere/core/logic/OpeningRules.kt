@@ -24,9 +24,9 @@ object OpeningRules {
         opening.status == "Completed" || opening.status == "Cancelled" ||
             (!opening.isPerpetual && opening.status == "In Progress")
 
-    /** `accept_service`: not your own, not yet accepted by you, and still open. */
+    /** `accept_service`: not your own, not yet accepted by you, still open, and in a sphere you're in. */
     fun canAccept(opening: Opening, viewerId: String?): Boolean =
-        viewerId != null && opening.isCurrent && !isOwn(opening, viewerId) &&
+        viewerId != null && !opening.outside && opening.isCurrent && !isOwn(opening, viewerId) &&
             opening.myAcceptance == null && !isClosed(opening)
 
     /** `reject_service` from the accepting side: your acceptance, while it still awaits confirmation. */

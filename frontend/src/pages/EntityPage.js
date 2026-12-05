@@ -37,6 +37,7 @@ import EventList from '../components/EventList';
 import { InviteLink } from '../components/Invitations';
 import { OutsideNote, SignInToSee } from '../components/OutsideNote';
 import { useDocumentTitle } from '../utils/useDocumentTitle';
+import ShareLink from '../components/ShareLink';
 import '../styles/EntityPage.css';
 import '../styles/ValueCardChip.css';
 
@@ -202,6 +203,7 @@ export default function EntityPage({ kind }) {
                             ⚙ Manage {NOUN[kind]}{perms.managesAsAdmin && ' (admin)'}
                         </Link>
                     )}
+                    <ShareLink path={`/${kind}?id=${eid}`} title={entity.name} onBanner />
                 </div>
                 <h1 className="ep-title">{entity.name}</h1>
                 {kind === 'project' && (entity.owner_alliance ? (
@@ -210,7 +212,7 @@ export default function EntityPage({ kind }) {
                     <p className="ep-lead-alliance">by <Link to={entity.owner_id ? `/user?id=${entity.owner_id}` : '/user'} className="ep-alliance-link">{entity.owner_name}</Link></p>
                 ))}
                 <p className="ep-description">{entity.description}</p>
-                {!perms.isMember && userId && (
+                {!perms.isMember && userId && !entity.outside && (
                     <button className="btn btn-accent" onClick={handleJoin} disabled={joining} style={{ marginTop: '0.6rem' }}>
                         {joining ? 'Joining…' : `+ Join this ${NOUN[kind]}`}
                     </button>

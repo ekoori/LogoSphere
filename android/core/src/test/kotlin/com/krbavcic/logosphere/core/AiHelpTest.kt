@@ -98,5 +98,8 @@ class AiHelpTest {
     @Test
     fun picturesSayWhenTheyAreAi() {
         assertTrue(LogoSphereJson.decodeFromString<Opening>("""{"service_id":"s","image_is_ai":true}""").imageIsAi)
+        // What a direct link shows from outside its sphere: no provider, flagged as outside.
+        val outside = LogoSphereJson.decodeFromString<Opening>("""{"service_id":"s","title":"Ladder","outside":true,"exchanges":[]}""")
+        assertTrue(outside.outside && outside.providerId == null)
     }
 }

@@ -56,6 +56,8 @@ import com.krbavcic.logosphere.ui.LocalAppContainer
 import com.krbavcic.logosphere.ui.LocalNavigator
 import com.krbavcic.logosphere.ui.common.Avatar
 import com.krbavcic.logosphere.ui.common.BackTopBar
+import com.krbavcic.logosphere.ui.common.ShareAction
+import com.krbavcic.logosphere.core.logic.Links
 import com.krbavcic.logosphere.ui.common.Banner
 import com.krbavcic.logosphere.ui.common.DemoNote
 import com.krbavcic.logosphere.ui.common.DemoTag
@@ -234,7 +236,10 @@ fun CommunityScreen(kind: CommunityKind, id: String, initialTab: String? = null)
     SnackbarMessages(vm.messages, snackbar)
 
     Scaffold(
-        topBar = { BackTopBar(kind.noun, navigator::back) },
+        topBar = {
+            val shown = (state as? com.krbavcic.logosphere.ui.Load.Ready)?.value?.community
+            BackTopBar(kind.noun, navigator::back) { shown?.let { ShareAction(Links.communityPath(it.kind, it.id), it.name) } }
+        },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         LoadContent(state, onRetry = vm::load, modifier = Modifier.padding(padding)) { data ->
@@ -328,6 +333,11 @@ private fun CommunityContent(data: CommunityData, vm: CommunityViewModel, busy: 
                 ExactSpot(c.point)
                 when {
                     role == "pending" -> MetaText("Your request to join is waiting for a manager's approval.", maxLines = 2)
+                    // Opened from outside its sphere (a link): joining starts with the sphere.
+                    c.outside -> MetaText(
+                        "This ${c.kind.noun.lowercase()} is in ${c.sphereName ?: "another sphere"}. Join that sphere to see who is in it and to take part.",
+                        maxLines = 3,
+                    )
                     !isMember && me != null -> PrimaryAction(
                         if (c.joinPolicy == "approval") "Ask to join this ${c.kind.noun.lowercase()}" else "Join this ${c.kind.noun.lowercase()}",
                         onClick = vm::join,
@@ -362,7 +372,10 @@ private fun CommunityContent(data: CommunityData, vm: CommunityViewModel, busy: 
 
         if (!data.canViewActivity) {
             item(key = "gate") {
-                EmptyNote("Join this ${c.kind.noun.lowercase()} to see its meaning trail, openings and people.")
+                EmptyNote(
+                    if (c.outside) "Join ${c.sphereName ?: "its sphere"} to see its meaning trail, openings and people."
+                    else "Join this ${c.kind.noun.lowercase()} to see its meaning trail, openings and people.",
+                )
             }
             item(key = "charter-only") { Charter(data, Modifier.padding(horizontal = ScreenPadding)) }
             return@LazyColumn

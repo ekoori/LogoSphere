@@ -41,6 +41,8 @@ import com.krbavcic.logosphere.ui.LocalAppContainer
 import com.krbavcic.logosphere.ui.LocalNavigator
 import com.krbavcic.logosphere.ui.common.Avatar
 import com.krbavcic.logosphere.ui.common.BackTopBar
+import com.krbavcic.logosphere.ui.common.ShareAction
+import com.krbavcic.logosphere.core.logic.Links
 import com.krbavcic.logosphere.ui.common.EmptyNote
 import com.krbavcic.logosphere.ui.common.LoadContent
 import com.krbavcic.logosphere.ui.common.MetaText
@@ -137,7 +139,14 @@ fun PersonScreen(id: String, initialTab: String? = null) {
     SnackbarMessages(vm.messages, snackbar)
 
     Scaffold(
-        topBar = { BackTopBar("Member", navigator::back) },
+        topBar = {
+            val shown = (state as? com.krbavcic.logosphere.ui.Load.Ready)?.value?.user
+            BackTopBar("Member", navigator::back) {
+                shown?.let { u ->
+                    ShareAction(Links.personPath(u.userId), listOfNotNull(u.name, u.surname).joinToString(" ").ifBlank { "A member" })
+                }
+            }
+        },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         LoadContent(state, onRetry = vm::load, modifier = Modifier.padding(padding)) { data ->

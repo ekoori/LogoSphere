@@ -55,6 +55,8 @@ class OpeningRulesTest {
         assertFalse(OpeningRules.canAccept(opening(status = "In Progress"), ME))
         assertFalse(OpeningRules.canAccept(opening(isCurrent = false), ME))
         assertFalse(OpeningRules.canAccept(opening(), null))
+        // Seen from outside its sphere (a link): the server refuses, so it isn't offered.
+        assertFalse(OpeningRules.canAccept(opening().copy(outside = true), ME))
     }
 
     @Test

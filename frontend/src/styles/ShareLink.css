@@ -1,0 +1,38 @@
+/* Share button (components/ShareLink.js): a quiet pill. */
+.share-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4em;
+    min-height: 32px;
+    box-sizing: border-box;
+    padding: 0.25em 0.85em;
+    border: 1px solid var(--sage);
+    border-radius: var(--r-pill);
+    background: transparent;
+    color: var(--moss-deep);
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.share-link:hover { background: rgba(70, 88, 58, 0.08); }
+.share-link:focus-visible { outline: 2px solid var(--honey); outline-offset: 2px; }
+.share-link svg { flex: none; }
+
+/* On a banner: light on the photo or wash, like its chips. */
+.share-link--banner {
+    min-height: 0;
+    padding: 0.22em 0.75em;
+    font-size: 0.72rem;
+    background: rgba(247, 244, 232, 0.14);
+    border-color: rgba(247, 244, 232, 0.3);
+    color: #fdfaf2;
+}
+.share-link--banner:hover {
+    background: #fdfaf2;
+    color: #2f3d27;
+}
+
+/* Under a profile's name and buttons. */
+.user-share { margin-top: 0.6em; }

@@ -16,6 +16,17 @@ import java.util.Locale
 
 class LinksTest {
     @Test
+    fun aSharedAddressOpensWhatItNames() {
+        assertEquals("/opening?id=o1", Links.openingPath("o1"))
+        assertEquals("/alliance?id=a1", Links.communityPath(CommunityKind.Alliance, "a1"))
+        assertEquals(AppLink.Opening("o1"), Links.parse(Links.openingPath("o1")))
+        CommunityKind.entries.forEach { kind ->
+            assertEquals(AppLink.Community(kind, "c1"), Links.parse(Links.communityPath(kind, "c1")))
+        }
+        assertEquals(AppLink.Person("u1"), Links.parse(Links.personPath("u1")))
+    }
+
+    @Test
     fun webRoutesMapToScreens() {
         assertEquals(AppLink.Opening("o1"), Links.parse("/opening?id=o1"))
         assertEquals(AppLink.Exchange("x1"), Links.parse("/exchange?id=x1"))
