@@ -109,6 +109,21 @@
     color: #fdfaf2;
     text-decoration-color: #fdfaf2;
 }
+/* "more…" after the banner's tagline: opens the About tab. */
+.ep-banner-content .ep-more-about {
+    margin: -0.9rem 0 1.2rem;
+    padding: 0;
+    background: none;
+    border: 0;
+    font: inherit;
+    font-weight: 700;
+    color: #fdfaf2;
+    text-decoration: underline;
+    text-decoration-color: rgba(247, 244, 232, 0.55);
+    text-underline-offset: 0.15em;
+    cursor: pointer;
+}
+.ep-banner-content .ep-more-about:hover { text-decoration-color: #fdfaf2; }
 
 .ep-banner-content .ep-sphere-chip,
 .ep-banner-content .ep-location-chip {

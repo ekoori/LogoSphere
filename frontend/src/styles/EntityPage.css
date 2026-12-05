@@ -170,10 +170,11 @@
     margin: 0 0 1.2rem;
 }
 
-/* The rest of a long description, under the banner that shows its lead. */
+/* The rest of a long description: the About tab, or above the note for
+   someone who sees no tabs. The banner shows its first paragraph. */
 .ep-about {
     max-width: 46rem;
-    margin: 0 0 2.4rem;
+    padding: 0 0.5rem;
 }
 .ep-about-text {
     font-size: 1.05rem;

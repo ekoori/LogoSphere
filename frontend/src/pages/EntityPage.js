@@ -9,7 +9,7 @@
 // through the no-auth endpoint, and an alliance or project through the detail
 // one: what a direct link shows (server: app/utils/links.py), everything in
 // the demo.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import PropTypes from 'prop-types';
 import api from '../api';
@@ -44,7 +44,7 @@ import '../styles/EntityPage.css';
 import '../styles/ValueCardChip.css';
 
 const NOUN = { sphere: 'Sphere', alliance: 'Alliance', project: 'Project' };
-const TAB_KEYS = [TRAIL_TAB, OPENINGS_TAB, 'events', 'members', 'governance'];
+const TAB_KEYS = [TRAIL_TAB, OPENINGS_TAB, 'events', 'members', 'governance', 'about'];
 const STATUS_META = {
     'Initiated':   { cls: 'status--initiated',   label: 'Initiated' },
     'In Progress': { cls: 'status--in-progress',  label: 'In Progress' },
@@ -107,6 +107,7 @@ export default function EntityPage({ kind }) {
     const [joining, setJoining] = useState(false);
     const [joinNote, setJoinNote] = useState(null);
     const [leaveArmed, setLeaveArmed] = useState(false);
+    const mainRef = useRef(null);
 
     const eid = entity ? (entity[ID_KEY[kind]] || entity.id) : null;
     useDocumentTitle(entity?.name);
@@ -131,8 +132,10 @@ export default function EntityPage({ kind }) {
             || (kind === 'project' && s.project_name === entity.name)
         ).map(mapService);
 
-    // The banner shows a description's first paragraph; the rest reads below it.
+    // The banner shows a description's first paragraph, like a tagline. The rest
+    // is the About tab, or under the banner for someone who sees no tabs.
     const about = splitLead(entity.description);
+    const aboutText = about.rest ? <LinkedText className="ep-about-text" text={about.rest} /> : null;
     const members = entity.members || [];
     const memberCount = entity.member_count ?? members.length;
     const isClosed = kind === 'project' && entity.phase === 'closed';
@@ -185,6 +188,11 @@ export default function EntityPage({ kind }) {
     };
 
     const refresh = () => Promise.all([invalidate.entity(kind, eid), invalidate.openings()]);
+    const showAbout = () => {
+        setActiveTab('about');
+        const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        requestAnimationFrame(() => mainRef.current?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' }));
+    };
 
     return (
         <div className={`ep-page ep-page--${kind}`}>
@@ -216,6 +224,9 @@ export default function EntityPage({ kind }) {
                     <p className="ep-lead-alliance">by <Link to={entity.owner_id ? `/user?id=${entity.owner_id}` : '/user'} className="ep-alliance-link">{entity.owner_name}</Link></p>
                 ))}
                 <LinkedText className="ep-description" text={about.lead} />
+                {about.rest && canViewActivity && (
+                    <button type="button" className="ep-more-about" onClick={showAbout}>more…</button>
+                )}
                 {!perms.isMember && userId && !entity.outside && (
                     <button className="btn btn-accent" onClick={handleJoin} disabled={joining} style={{ marginTop: '0.6rem' }}>
                         {joining ? 'Joining…' : `+ Join this ${NOUN[kind]}`}
@@ -245,12 +256,6 @@ export default function EntityPage({ kind }) {
                 </div>
             )}
 
-            {about.rest && (
-                <section className="ep-about" aria-label="About">
-                    <LinkedText className="ep-about-text" text={about.rest} />
-                </section>
-            )}
-
             <ExactSpot key={eid} point={entity.point} />
 
             {inGroup && (
@@ -264,6 +269,7 @@ export default function EntityPage({ kind }) {
                 (anonymous || entity.outside) ? (
                     // Opened by a link from outside: what it is, and how to take part.
                     <div className="ep-outside">
+                        {aboutText}
                         <OutsideNote noun={kind} signedIn={!!userId} isDemo={!!entity.is_demo}
                                      sphere={kind !== 'sphere' && entity.sphere_id ? { id: entity.sphere_id, name: entity.sphere_name } : null} />
                         {(entity.value_cards || []).length > 0 && (
@@ -274,9 +280,12 @@ export default function EntityPage({ kind }) {
                         )}
                     </div>
                 ) : (
-                    <p className="ep-empty" style={{ padding: '0 0.5rem' }}>
-                        {`Join this ${kind} to see its meaning trail, openings and people.`}
-                    </p>
+                    <div className="ep-outside">
+                        {aboutText}
+                        <p className="ep-empty" style={{ padding: '0 0.5rem' }}>
+                            {`Join this ${kind} to see its meaning trail, openings and people.`}
+                        </p>
+                    </div>
                 )
             ) : (
                 <div className="ep-layout">
@@ -341,7 +350,7 @@ export default function EntityPage({ kind }) {
                         </div>
                     </aside>
 
-                    <main className="ep-main">
+                    <main className="ep-main" ref={mainRef}>
                         <TabSelector
                             tabs={[
                                 { key: 'meaning_trail', label: 'Meaning Trail' },
@@ -351,6 +360,7 @@ export default function EntityPage({ kind }) {
                                 ...(userId ? [{ key: 'members', label: `People (${members.length})` }] : []),
                                 // Simple has no Governance tab, but a link to a vote still opens it.
                                 ...(userId && (!simple || activeTab === 'governance') ? [{ key: 'governance', label: 'Governance' }] : []),
+                                ...(about.rest ? [{ key: 'about', label: 'About' }] : []),
                             ]}
                             active={activeTab}
                             onChange={setActiveTab}
@@ -365,6 +375,12 @@ export default function EntityPage({ kind }) {
                                 )}
                                 <EventList groupId={eid} empty={`Nothing is on in this ${kind} yet.`} />
                             </>
+                        )}
+
+                        {activeTab === 'about' && (
+                            <section className="ep-about" aria-label={`About this ${kind}`}>
+                                {aboutText || <p className="empty-state">{`Nothing more about this ${kind} yet.`}</p>}
+                            </section>
                         )}
 
                         {activeTab === 'governance' && (
