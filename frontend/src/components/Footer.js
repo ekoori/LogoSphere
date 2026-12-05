@@ -7,6 +7,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import '../styles/App.css';
+import { AppPill } from './GetTheApp';
 
 /*
  * Header component displaying the navigation bar
@@ -19,6 +20,7 @@ const Footer = () => {
     
     return (
       <footer>
+        <AppPill />
         <ul>
             <li><Link to="/how-it-works">How it Works</Link></li>
             <li><Link to="/about">About LogoSphere</Link></li>

@@ -12,6 +12,7 @@ import TabSelector from '../components/TabSelector';
 import ConnectionsPanel from '../components/ConnectionsPanel';
 import Avatar from '../components/Avatar';
 import DemoInvite from '../components/DemoInvite';
+import { AppCard } from '../components/GetTheApp';
 import { FollowedActivity } from '../components/Following';
 import api from '../api';
 import { mapService } from '../utils/mappers';
@@ -58,6 +59,7 @@ function Home() {
                     {isFormVisible ? 'Hide New Opening Form' : 'New Opening'}
                 </button>
                 {userId && <Link className="near-link" to="/nearby">Who and what is near you &rarr;</Link>}
+                <AppCard />
                 <ConnectionsPanel ownerId={userId} viewerId={userId} />
             </aside>
             <main>

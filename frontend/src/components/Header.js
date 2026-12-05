@@ -13,6 +13,7 @@ import { useTheme } from '../utils/theme';
 import { useSimple } from '../utils/useSimple';
 import { DONATIONS_OPEN } from '../pages/Donate';
 import ProblemFlag from './ProblemFlag';
+import { PhoneIcon, PlayLink } from './GetTheApp';
 
 // The search box in the top bar (and in the mobile drawer). Submitting goes to
 // the search page, which does the actual searching.
@@ -158,6 +159,11 @@ const Header = () => {
                     <li className="nav-drawer-only"><Link to="/profile" onClick={closeMenu}>Profile</Link></li>
                     <li className="nav-drawer-only"><Link to="/how-it-works" onClick={closeMenu}>How it Works</Link></li>
                     <li className="nav-drawer-only"><Link to="/about" onClick={closeMenu}>About</Link></li>
+                    <li className="nav-drawer-only">
+                        <PlayLink className="nav-drawer-app" onClick={closeMenu}>
+                            <PhoneIcon /> Get the Android app
+                        </PlayLink>
+                    </li>
                     <li className="nav-drawer-only"><ProblemFlag signedIn={!!isLoggedIn} asMenuItem /></li>
                     <li className="nav-drawer-only">
                         <button type="button" className="nav-drawer-theme"

@@ -6,6 +6,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import '../styles/About.css';
+import { PhoneIcon, PlayLink } from '../components/GetTheApp';
 
 // What a Thick Model of Value keeps that a metric throws away.
 const PRESERVES = [
@@ -450,6 +451,9 @@ const About = () => {
                 <div className="ab-join-actions">
                     <Link to="/register" className="btn btn-accent ab-btn-lg">Join LogoSphere</Link>
                     <Link to="/contribute" className="btn btn-ghost ab-btn-lg">Contribute</Link>
+                    <PlayLink className="btn btn-ghost ab-btn-lg gta-about-btn">
+                        <PhoneIcon /> Get the Android app
+                    </PlayLink>
                 </div>
             </section>
         </div>
