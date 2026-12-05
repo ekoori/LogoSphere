@@ -1,0 +1,16 @@
+/* LinkedText: a member's text with its line breaks kept. */
+.lt-text {
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+}
+
+.lt-text a {
+    color: var(--moss);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    overflow-wrap: anywhere;
+}
+
+.lt-text a:hover {
+    color: var(--terracotta);
+}

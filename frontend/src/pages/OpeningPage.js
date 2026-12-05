@@ -34,6 +34,7 @@ import { allToTick, linkedDocuments, parseLines, requirementsProblem, sameItems,
 import { AttachedDocuments, DocumentPicker } from '../components/GroupDocuments';
 import { ChecklistPicker, ChecklistShown } from '../components/Checklists';
 import { EventPicker, LinkedEvent } from '../components/LinkedEvent';
+import LinkedText from '../components/LinkedText';
 import '../styles/Exchange.css';
 import '../styles/Openings.css';
 import '../styles/EntityPage.css';
@@ -434,7 +435,7 @@ function OpeningPage() {
                             <>
                                 <TimeLine text={service.timeCommitment} />
                                 <LinkedEvent event={service.event} />
-                                <p className="xc-about-text">{service.description}</p>
+                                <LinkedText className="xc-about-text" text={service.description} />
                                 {!canAccept && <RequirementsList items={service.requirements} />}
                                 {!canAccept && <ChecklistShown checklist={service.checklist} />}
                                 <AttachedDocuments documents={service.documents} />
